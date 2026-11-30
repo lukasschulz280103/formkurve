@@ -55,11 +55,29 @@ export const clearPatch = (rec, key, now = Date.now()) => setField(rec, fieldOf(
 export const hasPatches = (rec) => Object.keys(patchesOf(rec)).length > 0;
 
 /**
- * Gemessene Einheiten eines Tages mit den Änderungen des Nutzers verrechnet.
- * Gelöschte fallen weg, zusammengelegte verschlucken die anderen.
+ * Überdeckt eine eigene Einheit eine gemessene? Dann gilt die eigene: wer selbst einträgt,
+ * weiß es besser als die Erkennung. Reicht schon, dass sich beide zehn Minuten oder die
+ * halbe gemessene Dauer überschneiden – Teilstücke der Erkennung fallen so mit weg.
  */
-export function applyPatches(workouts, rec) {
+export function ueberdeckt(eigen, w) {
+  const a0 = eigen.t;
+  const a1 = eigen.t + (eigen.durMin || 0) * 60000;
+  const b0 = w.t;
+  const b1 = isNum(w.e) && w.e > w.t ? w.e : w.t + (w.durMin || 0) * 60000;
+  const ueber = Math.min(a1, b1) - Math.max(a0, b0);
+  if (ueber <= 0) return false;
+  return ueber >= 10 * 60000 || ueber >= 0.5 * Math.max(60000, b1 - b0);
+}
+
+/**
+ * Gemessene Einheiten eines Tages mit den Änderungen des Nutzers verrechnet.
+ * Gelöschte fallen weg, zusammengelegte verschlucken die anderen. Mit `date` fallen auch
+ * gemessene Einheiten weg, die eine eigene Einheit aus dem Logbuch überdeckt.
+ */
+export function applyPatches(workouts, rec, date = null) {
   const patches = patchesOf(rec);
+  const eigene = date ? ownSessions(rec, date) : [];
+  if (eigene.length) workouts = workouts.filter((w) => !eigene.some((e) => ueberdeckt(e, w)));
   if (!Object.keys(patches).length) return workouts.map((w) => ({ ...w, key: wkKey(w) }));
   const versteckt = new Set();
   for (const p of Object.values(patches)) for (const k of p.hides || []) versteckt.add(k);
@@ -120,12 +138,11 @@ export function ownSessions(rec, date) {
 
 /**
  * Alles, was an einem Tag an Einheiten existiert: gemessene (mit Änderungen) und eigene,
- * ohne Doppelte. Eine eigene Einheit, die zeitlich zu einer gemessenen passt, fällt weg.
+ * ohne Doppelte. Die eigene Einheit gewinnt: gemessene, die sie überdeckt, fallen weg.
  */
-export function sessionsOfDay(workouts, rec, date, nearMin = 45) {
-  const gemessen = applyPatches(workouts || [], rec).map((w) => ({ ...w, date, src: w.src || 'Messung' }));
-  const eigen = ownSessions(rec, date).filter((e) => !gemessen.some((w) => Math.abs(w.t - e.t) < nearMin * 60000));
-  return [...gemessen, ...eigen].sort((a, b) => a.t - b.t);
+export function sessionsOfDay(workouts, rec, date) {
+  const gemessen = applyPatches(workouts || [], rec, date).map((w) => ({ ...w, date, src: w.src || 'Messung' }));
+  return [...gemessen, ...ownSessions(rec, date)].sort((a, b) => a.t - b.t);
 }
 
 /**

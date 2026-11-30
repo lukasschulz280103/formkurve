@@ -1,6 +1,13 @@
 // Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
 // ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
 export const CHANGELOG = [
+  { v: '0.25.0', items: [
+    'Eigene Einheit ersetzt die automatisch erkannte: überschneiden sich beide (ab 10 Minuten oder der halben Dauer), zählt nur noch dein Eintrag – auch Teilstücke der Erkennung fallen weg. Löschst du den Eintrag, ist die Messung wieder da.',
+    'Verlauf: HRV als Kerze je Nacht (Docht alle Messungen, Körper mittlere Hälfte, Strich Nachtwert), grün im Normalbereich, orange darunter.',
+    'Verlauf: neues Diagramm Puls als Spanne je Tag mit Ruhepuls; Atemfrequenz und Blutsauerstoff als Spanne der Nacht mit Mittelwert.',
+    'Diagramme laufen nicht mehr über den Rand: ein fester Bereich wächst mit, wenn Werte darüber liegen (z. B. Belastungsbalance über 2).',
+    'Gestrichelte Hilfslinien und blassere Wochenenden wie im Tagesverlauf.',
+  ] },
   { v: '0.24.0', items: [
     'Tagesverlauf im Stil von Apple Health: Puls als Kapseln von Minimum bis Maximum je Viertelstunde, in der Woche je Tag.',
     'Schritte und Energie in der Woche als ein Balken je Tag statt vieler schmaler Stundenbalken; darunter Summe und Tagesschnitt.',

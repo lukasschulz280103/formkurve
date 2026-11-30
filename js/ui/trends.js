@@ -64,7 +64,29 @@ export function TrendsView() {
   const rhr = pick((d) => d.rhr);
   const rhrLo = pick((d) => (d.base?.rhr ? d.base.rhr.median - scale(d.base.rhr, 1.5) : null));
   const rhrHi = pick((d) => (d.base?.rhr ? d.base.rhr.median + scale(d.base.rhr, 1.5) : null));
+  const hrvMin = pick((d) => d.hrvSpan?.[0]);
+  const hrvMax = pick((d) => d.hrvSpan?.[1]);
+  const hrvN = pick((d) => d.hrvSpan?.[2]);
+  const hrvQ1 = pick((d) => d.hrvQ?.[0]);
+  const hrvQ3 = pick((d) => d.hrvQ?.[1]);
+  const hrvColor = (v, i) => (isNum(hrvLo[i]) && v < hrvLo[i] ? 'var(--warn)' : 'var(--good)');
+  // Puls je Tag als Spanne wie in Apple Health, mit dem Ruhepuls als Punkt
+  const index = state.repo.index;
+  const pulsLo = [];
+  const pulsHi = [];
+  for (const d of dates) {
+    const b = index.picked('hr', d);
+    let lo = Infinity;
+    let hi = -Infinity;
+    if (b?.v) for (const v of b.v) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    pulsLo.push(Number.isFinite(lo) ? lo : null);
+    pulsHi.push(Number.isFinite(hi) ? hi : null);
+  }
   const resp = pick((d) => d.resp);
+  const respLo = pick((d) => d.respSpan?.[0]);
+  const respHi = pick((d) => d.respSpan?.[1]);
+  const spo2Lo = pick((d) => d.spo2Span?.[0]);
+  const spo2Hi = pick((d) => d.spo2Span?.[1]);
   const steps = pick((d) => d.steps);
   const nightT = pick((d) => d.context?.nightTempMin);
   // Linie für Tropennächte nur zeigen, wenn die Nächte überhaupt in die Nähe kommen
@@ -126,23 +148,29 @@ export function TrendsView() {
           band=${{ lo: dates.map(() => settings.model.balance.lo), hi: dates.map(() => settings.model.balance.hi), label: 'Zielbereich' }}
           series=${[{ key: 'acwr', label: '7 zu 28 Tage', values: acwr, color: 'var(--strain)' }]} fmt=${f2} />
       <//>` : null}
-      ${has(hrv) ? html`<${ChartCard} id="hrv" info=${{ k: 'hrv', value: lastOf(hrv) }} title="HRV" sub="Nachtwert in ms; Band = dein Normalbereich der letzten 28 Tage"
-        table=${{ dates, columns: [{ label: 'HRV ms', values: hrv, fmt: f0 }, { label: 'normal von', values: hrvLo, fmt: f0 }, { label: 'bis', values: hrvHi, fmt: f0 }] }}>
-        <${TimeChart} label="HRV mit Normalbereich" dates=${dates} band=${{ lo: hrvLo, hi: hrvHi, label: 'normal' }}
-          series=${[{ key: 'hrv', label: 'HRV', values: hrv, color: 'var(--ink)' }]} fmt=${f0} />
+      ${has(hrv) ? html`<${ChartCard} id="hrv" info=${{ k: 'hrv', value: lastOf(hrv) }} title="HRV" sub="Je Nacht: Docht alle Messungen, Körper mittlere Hälfte, Strich Nachtwert"
+        legend=${[{ label: 'im Normalbereich', color: 'var(--good)', box: true }, { label: 'darunter', color: 'var(--warn)', box: true }, { label: 'normal', color: 'var(--line)', box: true }]}
+        table=${{ dates, columns: [{ label: 'HRV ms', values: hrv, fmt: f0 }, { label: 'min', values: hrvMin, fmt: f0 }, { label: 'max', values: hrvMax, fmt: f0 }, { label: 'Messungen', values: hrvN, fmt: f0 }, { label: 'normal von', values: hrvLo, fmt: f0 }, { label: 'bis', values: hrvHi, fmt: f0 }] }}>
+        <${TimeChart} label="HRV je Nacht als Kerze mit Normalbereich" dates=${dates} band=${{ lo: hrvLo, hi: hrvHi, label: 'normal' }}
+          series=${[{ key: 'hrv', label: 'HRV', type: 'candle', values: hrv, lo: hrvMin, hi: hrvMax, q1: hrvQ1, q3: hrvQ3, n: hrvN, color: 'var(--good)', colorFn: hrvColor, spanLabel: 'Nacht' }]} fmt=${f0} />
+      <//>` : null}
+      ${has(pulsHi) ? html`<${ChartCard} id="puls" title="Puls" sub="Spanne je Tag, Punkt = Ruhepuls"
+        table=${{ dates, columns: [{ label: 'min', values: pulsLo, fmt: f0 }, { label: 'max', values: pulsHi, fmt: f0 }, { label: 'Ruhepuls', values: rhr, fmt: f0 }] }}>
+        <${TimeChart} label="Puls je Tag von Minimum bis Maximum" dates=${dates}
+          series=${[{ key: 'puls', label: 'Ruhepuls', type: 'range', values: rhr, lo: pulsLo, hi: pulsHi, color: 'var(--accent)', spanLabel: 'Tag' }]} fmt=${f0} />
       <//>` : null}
       ${has(rhr) ? html`<${ChartCard} id="rhr" info=${{ k: 'rhr', value: lastOf(rhr) }} title="Ruhepuls" sub="Im Schlaf gemessen; Band = dein Normalbereich"
         table=${{ dates, columns: [{ label: 'Ruhepuls', values: rhr, fmt: f0 }, { label: 'normal von', values: rhrLo, fmt: f0 }, { label: 'bis', values: rhrHi, fmt: f0 }] }}>
         <${TimeChart} label="Ruhepuls mit Normalbereich" dates=${dates} band=${{ lo: rhrLo, hi: rhrHi, label: 'normal' }}
           series=${[{ key: 'rhr', label: 'Ruhepuls', values: rhr, color: 'var(--ink)' }]} fmt=${f0} />
       <//>` : null}
-      ${has(resp) ? html`<${ChartCard} id="resp" info=${{ k: 'resp', value: lastOf(resp) }} title="Atemfrequenz" sub="Atemzüge pro Minute im Schlaf"
+      ${has(resp) ? html`<${ChartCard} id="resp" info=${{ k: 'resp', value: lastOf(resp) }} title="Atemfrequenz" sub="Atemzüge pro Minute im Schlaf; Spanne der Nacht, Punkt = Mittel"
         table=${{ dates, columns: [{ label: 'Atemfrequenz', values: resp, fmt: f1 }] }}>
-        <${TimeChart} label="Atemfrequenz" dates=${dates} series=${[{ key: 'resp', label: 'Atemfrequenz', values: resp, color: 'var(--ink)' }]} fmt=${f1} tickFmt=${f0} />
+        <${TimeChart} label="Atemfrequenz" dates=${dates} series=${[{ key: 'resp', label: 'Mittel', type: 'range', values: resp, lo: respLo, hi: respHi, color: '#3a86c8', spanLabel: 'Nacht' }]} fmt=${f1} tickFmt=${f0} />
       <//>` : null}
-      ${has(spo2) ? html`<${ChartCard} id="spo2" info=${{ k: 'spo2', value: lastOf(spo2) }} title="Blutsauerstoff" sub="Mittelwert im Schlaf in Prozent"
+      ${has(spo2) ? html`<${ChartCard} id="spo2" info=${{ k: 'spo2', value: lastOf(spo2) }} title="Blutsauerstoff" sub="Spanne der Nacht in Prozent, Punkt = Mittel"
         table=${{ dates, columns: [{ label: 'SpO₂ %', values: spo2, fmt: f1 }] }}>
-        <${TimeChart} label="Blutsauerstoff" dates=${dates} series=${[{ key: 'spo2', label: 'SpO₂', values: spo2, color: 'var(--ink)' }]} fmt=${f1} />
+        <${TimeChart} label="Blutsauerstoff" dates=${dates} yDomain=${[Math.min(90, ...spo2Lo.filter(isNum)), 100]} series=${[{ key: 'spo2', label: 'Mittel', type: 'range', values: spo2, lo: spo2Lo, hi: spo2Hi, color: '#3a86c8', spanLabel: 'Nacht' }]} fmt=${f1} tickFmt=${f0} />
       <//>` : null}
       ${has(steps) ? html`<${ChartCard} id="steps" info=${{ k: 'steps', value: lastOf(steps) }} title="Schritte" sub=${ageOf(settings) == null ? 'Je Tag; Linie = 8.000 (ab 60 Jahren 6.000)' : `Je Tag; Linie = ${ageOf(settings) >= 60 ? '6.000' : '8.000'}, Richtwert für dein Alter`}
         table=${{ dates, columns: [{ label: 'Schritte', values: steps, fmt: f0 }] }}>

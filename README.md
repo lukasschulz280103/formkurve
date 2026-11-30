@@ -2,7 +2,7 @@
 
 Persönliche Tagesform, Recovery, Schlaf und Strain aus den Daten deines Amazfit Helio Strap, dazu ein kurzer Morgen- und Abendcheck, ein Logbuch für Wasser, Koffein, Glück, Sport, Arbeitszeit und Tagebuch und eine Analyse, welche Gewohnheiten und Umweltfaktoren deine Werte bewegen. Eine Web-App: Jedes Konto besteht aus Name und PIN und liegt verschlüsselt auf dem Gerät. Wer will, verbindet es mit einem Online-Konto (E-Mail und Passwort) und nutzt es auf mehreren Geräten gleichzeitig; die Daten werden vorher auf dem Gerät verschlüsselt. Freunde nutzen denselben Link und legen ihr eigenes Konto an.
 
-Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.24.0.
+Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.25.0.
 
 ## Auf GitHub Pages bringen (kostenlos)
 
@@ -59,7 +59,7 @@ Die Build-Ausgabe nennt es beim Namen („geändert gegenüber dem letzten Build
 
 **Eine Datei ersetzen:** im Repository auf `app.js` klicken → Stift (**Edit**) nur zum Ansehen; besser **Add file → Upload files** und die neue `app.js` hineinziehen, **Commit changes**. Gleicher Name heißt ersetzen.
 
-Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.24.0 aktualisiert".
+Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.25.0 aktualisiert".
 
 **Vollständig einspielen** (bei größeren Updates oder wenn etwas nicht stimmt):
 
@@ -684,6 +684,12 @@ Die Karte **Stress & Tagesverlauf** auf „Heute“ zeigt Mittelwert und Stufe d
 - **Tag oder Woche:** Oben lässt sich auf eine Woche umschalten. Dann hängen sieben Tage aneinander, die Tagesgrenzen sind als feine Linien gezogen, unter jedem Abschnitt steht der Wochentag, und die Liste zeigt je Tag Mittelwert, Spitze und Zeit im erhöhten Bereich. Pfeile links und rechts blättern tage- oder wochenweise (mit Alt auch über die Tastatur).
 - **Wischen:** Schnell waagrecht über das Diagramm wischen wechselt zum Tag (bzw. zur Woche) davor oder danach. Langsames Ziehen liest weiter Werte ab.
 
+### Verlauf-Reiter: Darstellung
+
+- **HRV als Kerze je Nacht:** Docht = kleinste bis größte Messung, Körper = mittlere Hälfte (25.–75. Perzentil), Querstrich = Nachtwert (geometrisches Mittel). Grün im eigenen Normalbereich, orange darunter.
+- **Puls** als Spanne je Tag mit dem Ruhepuls als Punkt; **Atemfrequenz** und **Blutsauerstoff** als Spanne der Nacht mit dem Mittel als Punkt.
+- Feste Achsen (etwa 0–2 bei der Belastungsbalance) wachsen mit, wenn ein Wert darüber liegt; nichts läuft mehr über den Kartenrand.
+
 ## Täglicher Ablauf
 
 1. Morgens: Kurzbefehl ausführen, Formkurve öffnen, auf „Heute“ **Einfügen und importieren** tippen.
@@ -717,6 +723,7 @@ Die ganze Ansicht der Karte – über den Knopf in der Ecke oder unten im Reiter
 | **Als Stress markieren** | Schalter im Blatt oder „Auswählen → Als Stress“. Die Einheit bleibt mit Puls und Dauer sichtbar, ihr Anteil wird aber aus Last und Strain **herausgerechnet** (`d.stressTrimp` hält fest, wie viel). |
 | **Zusammenlegen** | „Auswählen“, zwei oder mehr Einheiten **eines Tages** ankreuzen, „Zusammenlegen“. Die Dauer reicht vom frühesten Beginn bis zum spätesten Ende, Strecken werden addiert. |
 | **Neu eintragen** | „Eintragen“ über dem Feed öffnet dasselbe Blatt leer. Es hat ein **Tagesfeld**: eine vergessene Einheit trägt man damit für jeden vergangenen Tag nach. Auch bei eigenen Einträgen lässt sich der Tag nachträglich ändern – die Einheit wandert dann mit allen Angaben und Bildern mit. |
+| **Eigene Einheit gewinnt** | Überschneidet sich ein eigener Eintrag mit einer automatisch erkannten Einheit (mindestens 10 Minuten oder die halbe gemessene Dauer), wird die gemessene ausgeblendet – auch in Last, Stress und Tagesverlauf. Teilstücke der Erkennung fallen so mit weg. Wird der eigene Eintrag gelöscht, erscheint die Messung wieder. |
 
 ### Nach Sportart filtern
 

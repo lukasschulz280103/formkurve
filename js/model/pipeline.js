@@ -73,6 +73,14 @@ function nightly(index, date, sleep, settings) {
     out.hrvN = hrv.length;
     // Spanne der Einzelmessungen: so steht es auch in Apple Health
     out.hrvSpan = [Math.min(...hrv), Math.max(...hrv), hrv.length];
+    // Quartile für die Kerze im Verlauf: Körper = mittlere Hälfte der Nachtmessungen
+    const sortiert = [...hrv].sort((x, y) => x - y);
+    const q = (f) => {
+      const i = (sortiert.length - 1) * f;
+      const u = Math.floor(i);
+      return sortiert[u] + (sortiert[Math.min(u + 1, sortiert.length - 1)] - sortiert[u]) * (i - u);
+    };
+    out.hrvQ = [q(0.25), q(0.75)];
   }
   const spo2 = index.window('spo2', from, to).v;
   if (spo2.length) {
@@ -115,7 +123,7 @@ function dailyActivity(index, workoutsByDay, date, rhrRef, hrMax, p, jrec = null
   // Änderungen des Nutzers zuerst: gelöschte und zusammengelegte Einheiten fallen weg
   // Als Stress markierte Abschnitte sind kein Training: ihr Anteil wird aus der Tageslast herausgerechnet
   let stressTrimp = 0;
-  out.workouts = applyPatches(workoutsByDay.get(date) || [], jrec).map((w) => {
+  out.workouts = applyPatches(workoutsByDay.get(date) || [], jrec, date).map((w) => {
     const win = index.window('hr', w.t, w.e);
     const zm = win.t.length ? zoneMinutes(win.t, win.e, win.v, { rhr: rhrRef, hrMax, gapCapMin: p.gapCapMin, edges: p.zoneEdges }) : null;
     const roh = zm ? edwardsTrimp(zm.zones) : null;

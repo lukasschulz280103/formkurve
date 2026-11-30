@@ -93,8 +93,23 @@ test('Ein eigener Eintrag zur gleichen Zeit doppelt die Messung nicht', () => {
   const w = mess(18, 0, 60);
   const { rec } = addEntry(emptyDay(), { type: 'sport', kind: 'kraft', min: 60, at: '18:10' });
   const alle = sessionsOfDay([w], rec, DATE);
-  assert.equal(alle.length, 1, 'die Messung gewinnt');
-  assert.equal(alle[0].src, 'Zepp');
+  assert.equal(alle.length, 1, 'kein Doppel');
+  assert.equal(alle[0].eigen, true, 'der eigene Eintrag gewinnt');
+});
+
+test('Eigener Eintrag ersetzt Teilstücke der automatischen Erkennung', () => {
+  // Erkennung zerlegt eine Stunde Padel in drei Stücke, eines davon nur 3 Minuten
+  const teile = [mess(18, 0, 20), mess(18, 25, 3), mess(18, 35, 25), mess(21, 0, 30)];
+  const { rec } = addEntry(emptyDay(), { type: 'sport', kind: 'ball', sport: 'padel', min: 65, at: '17:55' });
+  const alle = sessionsOfDay(teile, rec, DATE);
+  assert.equal(alle.length, 2, 'eigene Einheit plus die spätere, nicht überdeckte');
+  assert.equal(alle[0].eigen, true);
+  assert.equal(alle[1].t, at(21, 0));
+  // dieselbe Regel gilt für die Pipeline (Last, Stress, Tagesverlauf)
+  assert.equal(applyPatches(teile, rec, DATE).length, 1);
+  // Kurze Berührung am Rand reicht nicht
+  const { rec: r2 } = addEntry(emptyDay(), { type: 'sport', kind: 'kraft', min: 30, at: '17:35' });
+  assert.equal(applyPatches(teile, r2, DATE).length, 4);
 });
 
 test('Ein eigener Eintrag zu anderer Zeit kommt dazu', () => {
