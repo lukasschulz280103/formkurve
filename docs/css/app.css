@@ -1372,3 +1372,23 @@ button.card { -webkit-appearance: none; appearance: none; width: 100%; font: inh
 .changelog > summary { cursor: pointer; list-style: none; min-height: 32px; display: flex; align-items: center; gap: 8px; }
 .changelog > summary::-webkit-details-marker { display: none; }
 .changelog ul { margin: 6px 0 8px; padding-left: 1.2em; display: grid; gap: 4px; }
+
+/* Tagesverlauf: kompakte Auswahl, Wochenachse, Legende, Wischen */
+.filterrow > .chip { flex: none; white-space: nowrap; }
+.sheet.day .filterrow { min-height: 0; padding: 2px 0 4px; scrollbar-width: none; }
+.sheet.day .filterrow::-webkit-scrollbar { display: none; }
+.daychart .ticks.tage { display: grid; justify-items: center; }
+.leg { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 3px 0 2px; vertical-align: -1px; }
+.leg.schlaf { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.leg.training { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.wischbar { touch-action: pan-y; }
+.wischbar.von-rechts { animation: wisch-r 0.22s ease-out; }
+.wischbar.von-links { animation: wisch-l 0.22s ease-out; }
+@keyframes wisch-r { from { transform: translateX(28px); opacity: 0.3; } to { transform: none; opacity: 1; } }
+@keyframes wisch-l { from { transform: translateX(-28px); opacity: 0.3; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .wischbar { animation: none !important; } }
+
+/* Begriff über der Erklärung statt zwei enge Spalten */
+dl.textlist { display: grid; gap: 10px; margin: 0; }
+dl.textlist dt { font-weight: 650; font-size: 14px; }
+dl.textlist dd { margin: 2px 0 0; color: var(--ink-2); font-size: 14px; }

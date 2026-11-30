@@ -1,6 +1,14 @@
 // Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
 // ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
 export const CHANGELOG = [
+  { v: '0.23.0', items: [
+    'Tagesverlauf: schnell waagrecht über das Diagramm wischen wechselt Tag oder Woche; langsames Ziehen liest weiter Werte ab.',
+    'Schritte und Energie erscheinen als Stundenbalken – vorher blieb das Diagramm leer.',
+    'HRV im Tagesverlauf korrigiert: die Punkte fehlten (Tag und Woche).',
+    'Achsen passen zur Kurve, Wochenachse mit Tagen unter dem jeweiligen Tag.',
+    'Kürzere Auswahl (Puls, Stress, HRV, Last, Last/min, Schritte, Energie) ohne Zeilenumbruch, kürzere Texte, Dauern als „3 h 40 min“.',
+    'Geräte-Seite: Begriff über der Erklärung statt verrutschter Spalten, Text gekürzt.',
+  ] },
   { v: '0.22.0', items: [
     'Unter Einstellungen → Über Formkurve steht jetzt diese Versionshistorie.',
   ] },

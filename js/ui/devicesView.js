@@ -144,13 +144,13 @@ export function DevicesPage() {
 
       <section class="card stack">
         <div class="card-head" style="margin-bottom:0"><h2>Was damit geht – und was nicht</h2></div>
-        <dl class="kv">
-          <dt>Pulsgurte und Sportgeräte</dt><dd class="small">Polar, Garmin, Wahoo, Coospo und alles andere mit dem Standardprofil: Puls und RR-Intervalle live, daraus die HRV.</dd>
-          <dt>Amazfit Helio Strap</dt><dd class="small">In der Zepp-App die <b>Pulsübertragung</b> einschalten. Dann ist das Band ein normaler Pulssensor und hier lesbar. <b>Nicht</b> übertragbar sind so Schlafphasen, nächtliche HRV, Sauerstoff und Schritte – die liegen in Zepps eigenem Protokoll und kommen weiter über Zepp und Apple Health.</dd>
-          <dt>Pulsoxymeter, Waagen, Thermometer</dt><dd class="small">Mit Standardprofil ebenfalls lesbar; die Werte landen als Messwerte des Tages.</dd>
-          <dt>iPhone</dt><dd class="small">Safari hat kein Web Bluetooth. Am iPhone bleibt es beim Weg über Apple Health, bis es die native App gibt – deren Gerüst liegt im Ordner <code>native/</code>.</dd>
+        <dl class="textlist">
+          <div><dt>Pulsgurte und Sportgeräte</dt><dd>Polar, Garmin, Wahoo, Coospo u. a.: Puls und RR-Intervalle live, daraus die HRV.</dd></div>
+          <div><dt>Amazfit Helio Strap</dt><dd>In Zepp die <b>Pulsübertragung</b> einschalten. Dann kommt der Puls live. Schlaf, nächtliche HRV, Sauerstoff und Schritte laufen weiter über Zepp → Apple Health.</dd></div>
+          <div><dt>Pulsoxymeter, Waagen, Thermometer</dt><dd>Mit Standardprofil lesbar.</dd></div>
+          <div><dt>iPhone</dt><dd>Safari kann kein Bluetooth. Dort bleibt es beim Weg über Apple Health.</dd></div>
         </dl>
-        <p class="tiny muted">Gescannt wird nie im Hintergrund: der Browser zeigt seinen eigenen Auswahldialog, und ohne deinen Klick verbindet sich nichts. Die Messwerte bleiben wie alle anderen auf dem Gerät.</p>
+        <p class="tiny muted">Verbunden wird nur nach deinem Klick, nie im Hintergrund.</p>
       </section>
     </main>`;
 }

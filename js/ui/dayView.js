@@ -3,7 +3,7 @@
 // markiert. Geöffnet über die Karte „Tagesverlauf“ auf „Heute“.
 import { html, useState, useEffect, useRef, useMemo } from '../vendor/preact-htm.js';
 import { state } from './state.js';
-import { num, hours } from './format.js';
+import { num } from './format.js';
 import { isNum } from '../core/stats.js';
 import { dayStart, addDays } from '../core/time.js';
 import { hrMaxOf } from '../core/config.js';
@@ -14,6 +14,24 @@ import { Icon } from './icons.js';
 
 const MIN = 60000;
 const clock = (ms) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+const wtag = (ms) => new Date(ms).toLocaleDateString('de-DE', { weekday: 'short' });
+
+/** Dauer kurz und eindeutig: „55 min“, „3 h 40 min“, „11 h“. */
+export function dauer(min) {
+  if (!isNum(min)) return '–';
+  const m = Math.round(min);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r ? `${h} h ${r} min` : `${h} h`;
+}
+
+/** Schnelles Wischen erkennen: weit genug, schnell genug und eher waagrecht als senkrecht. */
+export function wischRichtung(dx, dy, ms) {
+  if (Math.abs(dx) < 50 || ms > 400 || Math.abs(dx) < Math.abs(dy) * 1.5) return 0;
+  if (Math.abs(dx) / Math.max(1, ms) < 0.3) return 0;
+  return dx < 0 ? 1 : -1;
+}
 
 /** Was sich über den Tag ansehen lässt. */
 export const DAY_METRICS = [
@@ -22,10 +40,11 @@ export const DAY_METRICS = [
   // HRV kommt nur alle ein bis zwei Stunden; als durchgezogene Linie wäre das gelogen,
   // deshalb Punkte mit einer dünnen Verbindung und einer großzügigeren Lückenregel.
   { id: 'hrv', label: 'HRV', unit: 'ms', color: 'var(--good)', fmt: (v) => num(v, 0), punkte: true, gapMin: 240 },
-  { id: 'kum', label: 'Last (auflaufend)', unit: '', color: 'var(--good)', fmt: (v) => num(v) },
-  { id: 'load', label: 'Last je Minute', unit: '', color: 'var(--good)', fmt: (v) => num(v, 2) },
-  { id: 'steps', label: 'Schritte je Stunde', unit: '', color: 'var(--ink-2)', fmt: (v) => num(v) },
-  { id: 'energy', label: 'Energie je Stunde', unit: 'kcal', color: 'var(--ink-2)', fmt: (v) => num(v) },
+  { id: 'kum', label: 'Last', lang: 'Last, auflaufend', unit: '', color: 'var(--good)', fmt: (v) => num(v) },
+  { id: 'load', label: 'Last/min', lang: 'Last je Minute', unit: '', color: 'var(--good)', fmt: (v) => num(v, 2) },
+  // Stundensummen als Balken: eine Linie bräche an jeder Stunde ab (Lückenregel 20 min)
+  { id: 'steps', label: 'Schritte', lang: 'Schritte je Stunde', unit: '', color: 'var(--ink-2)', fmt: (v) => num(v), balken: 60 },
+  { id: 'energy', label: 'Energie', lang: 'Energie je Stunde', unit: 'kcal', color: 'var(--ink-2)', fmt: (v) => num(v), balken: 60 },
 ];
 
 /**
@@ -91,7 +110,7 @@ export function daySeries(date, { binMin = 5 } = {}) {
     last,
     stress,
     // HRV als Einzelmessungen, nicht gemittelt: so viele Punkte, wie das Gerät liefert
-    hrv: hrvB?.t?.length ? hrvB.t.map((t, i) => ({ t, v: hrvB.v[i] })).filter((x) => isNum(x.v)) : [],
+    hrv: hrvB?.t?.length ? Array.from(hrvB.t, (t, i) => ({ t, v: hrvB.v[i] })).filter((x) => isNum(x.v)) : [], // t kann ein Float64Array sein: .map gäbe wieder Zahlen statt Objekte
     steps: perHour(steps),
     energy: perHour(energy),
     sleep: d.window || null,
@@ -148,14 +167,16 @@ function pointsOf(series, metric) {
 }
 
 /** Ein Tag als Kurve, mit Schlaf hinterlegt und Trainings markiert. */
-export function DayCurve({ series, metric, höhe = 150, kompakt = false }) {
+export function DayCurve({ series, metric, höhe = 150, kompakt = false, onWisch = null }) {
   // Welcher Punkt gerade abgelesen wird: Maus, Finger oder Pfeiltasten
   const [cursor, setCursor] = useState(null);
   const boxRef = useRef(null);
+  const start = useRef(null);
   const points = pointsOf(series, metric);
   if (!points.length || (points.length < 2 && !metric.punkte)) return html`<p class="small muted">Für diesen Tag gibt es keine Messwerte.</p>`;
   const vals = points.map((p) => p.v);
   const hi = metric.max ?? (Math.max(...vals) * 1.05 || 1);
+  const woche = series.tage?.length > 1;
   // Einzelmessungen stauchen sich am oberen Rand, wenn die Achse bei 0 beginnt
   const lo = metric.punkte ? Math.max(0, Math.min(...vals) - (hi - Math.min(...vals)) * 0.15) : Math.min(0, ...vals);
   const W = 1000;
@@ -181,11 +202,12 @@ export function DayCurve({ series, metric, höhe = 150, kompakt = false }) {
     let best = null;
     let dist = Infinity;
     for (const p of points) {
-      const dt = Math.abs(p.t - t);
+      // Balken stehen für die ganze Stunde, ihr Zeitpunkt ist der Stundenanfang
+      const dt = Math.abs(p.t + (metric.balken ? metric.balken * MIN / 2 : 0) - t);
       if (dt < dist) { dist = dt; best = p; }
     }
     // Zu weit weg heißt: dort wurde nichts gemessen
-    setCursor(best && dist <= Math.max(lücke, 30 * MIN) ? best.t : null);
+    setCursor(best && dist <= Math.max(lücke, metric.balken ? metric.balken * MIN : 0, 30 * MIN) ? best.t : null);
   };
   // Gemerkt wird der Zeitpunkt, nicht der Punkt: `pointsOf` baut bei jedem Render neue
   // Objekte, ein Vergleich über die Identität ginge immer schief.
@@ -193,8 +215,20 @@ export function DayCurve({ series, metric, höhe = 150, kompakt = false }) {
 
   return html`<div class=${`daychart${kompakt ? '' : ' lesbar'}`} ref=${boxRef}
     onPointerMove=${kompakt ? null : (e) => ablesen(e.clientX)}
-    onPointerDown=${kompakt ? null : (e) => { e.currentTarget.setPointerCapture?.(e.pointerId); ablesen(e.clientX); }}
-    onPointerLeave=${kompakt ? null : () => setCursor(null)}
+    onPointerDown=${kompakt ? null : (e) => {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      start.current = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+      ablesen(e.clientX);
+    }}
+    onPointerUp=${kompakt ? null : (e) => {
+      const s0 = start.current;
+      start.current = null;
+      if (!s0 || !onWisch) return;
+      const r = wischRichtung(e.clientX - s0.x, e.clientY - s0.y, e.timeStamp - s0.t);
+      if (r) { setCursor(null); onWisch(r); }
+    }}
+    onPointerCancel=${kompakt ? null : () => { start.current = null; setCursor(null); }}
+    onPointerLeave=${kompakt ? null : (e) => { if (e.pointerType === 'mouse') setCursor(null); }}
     onKeyDown=${kompakt ? null : (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
@@ -205,10 +239,10 @@ export function DayCurve({ series, metric, höhe = 150, kompakt = false }) {
     role=${kompakt ? null : 'group'}
     aria-label=${kompakt ? null : `${metric.label} über den Tag ablesen, mit den Pfeiltasten Stunde für Stunde`}>
     ${!kompakt && aktiv ? html`<div class="readout tnum" style=${`left:${Math.max(8, Math.min(92, (x(aktiv.t) / W) * 100))}%`}>
-      <b>${metric.fmt(aktiv.v)}${metric.unit ? ` ${metric.unit}` : ''}</b><span>${clock(aktiv.t)}</span>
+      <b>${metric.fmt(aktiv.v)}${metric.unit ? ` ${metric.unit}` : ''}</b><span>${woche ? `${wtag(aktiv.t)} ` : ''}${clock(aktiv.t)}${metric.balken ? `–${clock(aktiv.t + metric.balken * MIN)}` : ''}</span>
     </div>` : null}
     ${kompakt ? null : html`<div class="axis-y"><span>${metric.fmt(hi)}</span><span>${metric.fmt(lo)}</span></div>`}
-    <svg viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
+    <svg viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" style=${`height:${H}px`}
       aria-label=${`${metric.label} über den Tag, ${metric.fmt(Math.min(...vals))} bis ${metric.fmt(Math.max(...vals))}`}>
       ${(series.sleep ? [series.sleep] : series.schlafzeiten || []).map((w) => html`<rect key=${w[0]} x=${x(w[0])} y="0"
         width=${Math.max(1, x(w[1]) - x(w[0]))} height=${H} fill="var(--ink)" fill-opacity="0.08" />`)}
@@ -218,23 +252,27 @@ export function DayCurve({ series, metric, höhe = 150, kompakt = false }) {
       ${series.workouts.map((w) => html`<rect key=${w.t} x=${x(w.t)} y="0" width=${Math.max(2, x(w.t + (w.durMin || 0) * MIN) - x(w.t))} height=${H}
         fill=${w.stress ? 'var(--warn)' : 'var(--accent)'} fill-opacity="0.14" />`)}
       ${flaeche ? html`<path d=${flaeche} fill=${metric.color} fill-opacity="0.18" />` : null}
-      <path d=${d} fill="none" stroke=${metric.color} stroke-width=${metric.punkte ? 1 : 2} stroke-opacity=${metric.punkte ? 0.5 : 1}
+      ${metric.balken ? points.filter((pt) => pt.v > 0).map((pt) => {
+        const breite = x(pt.t + metric.balken * MIN) - x(pt.t);
+        return html`<rect key=${pt.t} x=${(x(pt.t) + breite * 0.12).toFixed(1)} y=${y(pt.v).toFixed(1)} width=${(breite * 0.76).toFixed(1)}
+          height=${Math.max(0.5, y(lo) - y(pt.v)).toFixed(1)} fill=${metric.color} fill-opacity=${aktiv && aktiv.t === pt.t ? 0.9 : 0.55} rx="1" />`;
+      }) : html`<path d=${d} fill="none" stroke=${metric.color} stroke-width=${metric.punkte ? 1 : 2} stroke-opacity=${metric.punkte ? 0.5 : 1}
         stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"
-        stroke-dasharray=${metric.punkte ? '4 4' : null} />
+        stroke-dasharray=${metric.punkte ? '4 4' : null} />`}
       ${/* Das Diagramm ist in der Breite gestreckt, ein <circle> käme als Ellipse heraus.
             Runde Strichenden auf Nullsegmenten werden dagegen in echten Pixeln gezeichnet. */
         metric.punkte ? points.map((pt) => html`<path key=${pt.t} d=${`M${x(pt.t).toFixed(1)} ${y(pt.v).toFixed(1)}l0 0`}
           stroke=${metric.color} stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke">
           <title>${clock(pt.t)}: ${metric.fmt(pt.v)}${metric.unit ? ` ${metric.unit}` : ''}</title>
         </path>`) : null}
-      ${aktiv ? html`<line x1=${x(aktiv.t).toFixed(1)} x2=${x(aktiv.t).toFixed(1)} y1="0" y2=${H}
+      ${aktiv && !metric.balken ? html`<line x1=${x(aktiv.t).toFixed(1)} x2=${x(aktiv.t).toFixed(1)} y1="0" y2=${H}
           stroke="var(--ink-2)" stroke-width="1" vector-effect="non-scaling-stroke" />
         <path d=${`M${x(aktiv.t).toFixed(1)} ${y(aktiv.v).toFixed(1)}l0 0`} stroke=${metric.color}
           stroke-width="10" stroke-linecap="round" vector-effect="non-scaling-stroke" />` : null}
     </svg>
-    ${kompakt ? null : html`<div class="ticks">${series.tage?.length > 1
-      ? series.tage.map((t) => html`<span key=${t}>${new Date(t).toLocaleDateString('de-DE', { weekday: 'short' })}</span>`)
-      : ['00', '06', '12', '18', '24'].map((h) => html`<span key=${h}>${h}</span>`)}</div>`}
+    ${kompakt ? null : woche
+      ? html`<div class="ticks tage" style=${`grid-template-columns:repeat(${series.tage.length},1fr)`}>${series.tage.map((t) => html`<span key=${t}>${wtag(t)}</span>`)}</div>`
+      : html`<div class="ticks">${['0', '6', '12', '18', '24'].map((h) => html`<span key=${h}>${h}</span>`)}</div>`}
   </div>`;
 }
 
@@ -296,7 +334,7 @@ export function HrvCurve({ fenster, höhe = 110 }) {
   for (let i = 0; i <= f.stunden; i += 3) stundenMarken.push(f.von + i * 3600000);
   return html`<div class="daychart">
     <div class="axis-y"><span>${num(oben, 0)}</span><span>${num(unten, 0)}</span></div>
-    <svg viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
+    <svg viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" style=${`height:${H}px`}
       aria-label=${`HRV der letzten ${f.stunden} Stunden, ${f.n} Messungen zwischen ${num(f.min, 0)} und ${num(f.max, 0)} ms`}>
       ${f.normal ? html`<rect x="0" y=${y(f.normal[1])} width=${W} height=${Math.max(1, y(f.normal[0]) - y(f.normal[1]))}
         fill="var(--good)" fill-opacity="0.12" />` : null}
@@ -333,6 +371,7 @@ export function DaySheet({ date, metric = 'stress', onClose }) {
   const [mid, setMid] = useState(metric);
   const [tag, setTag] = useState(date);
   const [spanne, setSpanne] = useState('tag');
+  const [rutsch, setRutsch] = useState(0); // Richtung der letzten Blätterbewegung, für die Animation
   const ref = useRef(null);
   const heute = state.today;
   // Eine Woche endet am gewählten Tag, nicht am Sonntag: so bleibt beim Umschalten
@@ -341,8 +380,9 @@ export function DaySheet({ date, metric = 'stress', onClose }) {
   const blättern = (richtung) => {
     const schritt = spanne === 'woche' ? 7 : 1;
     const ziel = addDays(tag, richtung * schritt);
-    if (ziel <= heute) setTag(ziel);
-    else if (tag !== heute) setTag(heute);
+    if (ziel > heute && tag === heute) return;
+    setRutsch(richtung);
+    setTag(ziel <= heute ? ziel : heute);
   };
   useEffect(() => {
     const esc = (e) => {
@@ -390,29 +430,31 @@ export function DaySheet({ date, metric = 'stress', onClose }) {
       </div>
 
       <div class="filterrow" role="group" aria-label="Größe">
-        ${DAY_METRICS.map((x) => html`<button type="button" class="chip" key=${x.id} aria-pressed=${x.id === mid ? 'true' : 'false'} onClick=${() => setMid(x.id)}>${x.label}</button>`)}
+        ${DAY_METRICS.map((x) => html`<button type="button" class="chip small" key=${x.id} title=${x.lang || x.label} aria-pressed=${x.id === mid ? 'true' : 'false'} onClick=${() => setMid(x.id)}>${x.label}</button>`)}
       </div>
 
-      ${series ? html`<${DayCurve} series=${series} metric=${m} />` : html`<p class="small muted">Für diesen Tag gibt es keine Daten.</p>`}
-      ${werte.length ? html`<p class="tiny muted tnum">${m.label}: von ${m.fmt(Math.min(...werte))} bis ${m.fmt(Math.max(...werte))}${m.unit ? ` ${m.unit}` : ''}${m.id === 'kum' && werte.length ? ` · am Ende ${m.fmt(werte[werte.length - 1])}` : ''}. Grau hinterlegt der Schlaf, farbig die Trainings.</p>` : null}
+      <div class=${`wischbar${rutsch ? (rutsch > 0 ? ' von-rechts' : ' von-links') : ''}`} key=${`${spanne}-${tag}`}>
+        ${series ? html`<${DayCurve} series=${series} metric=${m} höhe=${130} onWisch=${blättern} />` : html`<p class="small muted">Für diesen Tag gibt es keine Daten.</p>`}
+      </div>
+      ${werte.length ? html`<p class="tiny muted tnum">${m.fmt(Math.min(...werte))}–${m.fmt(Math.max(...werte))}${m.unit ? ` ${m.unit}` : ''}${m.id === 'kum' ? ` · Ende ${m.fmt(werte[werte.length - 1])}` : ''} · <span class="leg schlaf"></span>Schlaf <span class="leg training"></span>Training</p>` : null}
 
       ${s ? html`
         <hr class="divider" />
         <h3 style="margin:0;font-size:15px">Stress über ${spanne === 'woche' ? 'die Woche' : 'den Tag'}</h3>
         ${spanne === 'woche' ? null : html`<${StressBand} series=${series} />`}
         <div class="list">
-          <div class="list-row"><span class="t">Im Mittel</span><span class="num tnum">${num(s.mean)}</span><span class="d">${s.levelLabel} · Stufe ${s.stufe} von 3</span></div>
-          <div class="list-row"><span class="t">Spitze</span><span class="num tnum">${num(s.max)}</span><span class="d">um ${clock(s.maxAt)}</span></div>
-          <div class="list-row"><span class="t">Erhöht oder hoch</span><span class="num tnum">${hours(s.minutes.erhoeht + s.minutes.hoch)}</span><span class="d">von ${hours(s.coverageMin)} gemessener Zeit</span></div>
-          ${spanne === 'woche' ? null : html`<div class="list-row"><span class="t">Tagesruhe</span><span class="num tnum">${num(s.rest)} bpm</span><span class="d">Bezugspunkt dieses Tages: der Puls in deinen ruhigen Minuten. Bewegung wird herausgerechnet.</span></div>`}
+          <div class="list-row"><span class="t">Im Mittel</span><span class="num tnum">${num(s.mean)}</span><span class="d">${s.levelLabel}</span></div>
+          <div class="list-row"><span class="t">Spitze</span><span class="num tnum">${num(s.max)}</span><span class="d">${spanne === 'woche' ? `${wtag(s.maxAt)} ` : 'um '}${clock(s.maxAt)}</span></div>
+          <div class="list-row"><span class="t">Erhöht oder hoch</span><span class="num tnum">${dauer(s.minutes.erhoeht + s.minutes.hoch)}</span><span class="d">von ${dauer(s.coverageMin)} gemessen</span></div>
+          ${spanne === 'woche' ? null : html`<div class="list-row"><span class="t">Tagesruhe</span><span class="num tnum">${num(s.rest)} bpm</span><span class="d">Puls in ruhigen Minuten, Bezug für den Stress</span></div>`}
         </div>
         ${spanne === 'woche' ? html`<div class="list">
           ${(series.teile || []).map((t) => {
             const ts = t.summary ?? (t.stress?.length ? stressSummary(t.stress) : null);
             return html`<div class="list-row" key=${t.date}>
-              <span class="t">${new Date(`${t.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'short' })}</span>
+              <span class="t">${new Date(`${t.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
               <span class="num tnum">${ts ? num(ts.mean) : '–'}</span>
-              <span class="d">${ts ? `${ts.levelLabel} · Spitze ${ts.max} um ${clock(ts.maxAt)} · ${hours(ts.minutes.erhoeht + ts.minutes.hoch)} erhöht` : 'kein Pulsverlauf'}</span>
+              <span class="d">${ts ? `${ts.levelLabel} · Spitze ${ts.max} (${clock(ts.maxAt)}) · ${dauer(ts.minutes.erhoeht + ts.minutes.hoch)} erhöht` : 'kein Pulsverlauf'}</span>
             </div>`;
           })}
         </div>` : null}
@@ -422,14 +464,14 @@ export function DaySheet({ date, metric = 'stress', onClose }) {
         <hr class="divider" />
         <div class="list">
           <div class="list-row"><span class="t">Belastung</span><span class="num tnum">${num(d.strain, 1)}</span>
-            <span class="d">Last ${num(d.load, 0)}${isNum(d.loadSteps) && d.loadSteps > 0 ? `, davon ${num(d.loadSteps, 0)} aus Schritten (Zeit ohne Puls)` : ''}${isNum(d.hrCoverageMin) ? ` · Puls gemessen an ${hours(d.hrCoverageMin)}` : ''}</span></div>
+            <span class="d">Last ${num(d.load, 0)}${isNum(d.loadSteps) && d.loadSteps > 0 ? ` (${num(d.loadSteps, 0)} aus Schritten)` : ''}${isNum(d.hrCoverageMin) ? ` · Puls ${dauer(d.hrCoverageMin)}` : ''}</span></div>
           ${d.workouts?.length ? html`<div class="list-row"><span class="t">Trainings</span><span class="num tnum">${d.workouts.length}</span>
             <span class="d">${d.workouts.map((w) => `${sportLabel(w.sport || w.kind)} ${clock(w.t)}`).join(', ')}</span></div>` : null}
           ${isNum(d.steps) ? html`<div class="list-row"><span class="t">Schritte</span><span class="num tnum">${num(d.steps)}</span><span class="d">${isNum(d.energy) ? `${num(d.energy)} kcal aktiv` : ''}</span></div>` : null}
         </div>
       ` : null}
 
-      <p class="tiny muted">Stress heißt hier: Puls über deiner Tagesruhe, ohne dass Bewegung ihn erklärt – mit HRV, wenn das Band tagsüber welche misst. Das beschreibt den Zustand deines Nervensystems, nicht deine Laune.</p>
+      <p class="tiny muted">Stress = Puls über deiner Tagesruhe, den Bewegung nicht erklärt (plus HRV, falls gemessen). Kein Maß für die Laune.</p>
     </section>
   </div>`;
 }

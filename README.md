@@ -675,12 +675,13 @@ Deshalb zeigt die App jetzt nicht mehr nur eine Zahl: unter „Letzte Nacht“ s
 
 Die Karte **Stress & Tagesverlauf** auf „Heute“ zeigt Mittelwert und Stufe des Stresslevels, die Spitze mit Uhrzeit, wie lange der Tag erhöht war und die Tagesruhe – darunter eine kompakte Kurve. Ein Tipp öffnet das Blatt mit dem ganzen Tag:
 
-- **Sechs Kurven zur Wahl:** Puls, Stresslevel, HRV, auflaufende Last, Last je Fenster, Schritte und Energie je Stunde. HRV erscheint als Punkte mit gestrichelter Verbindung, weil eine durchgezogene Linie bei zwei Messungen je Nacht eine Dichte vortäuschen würde, die es nicht gibt.
+- **Sieben Kurven zur Wahl:** Puls, Stress, HRV, Last (auflaufend), Last/min, Schritte und Energie – die beiden letzten als Stundenbalken. HRV erscheint als Punkte mit gestrichelter Verbindung, weil eine durchgezogene Linie bei zwei Messungen je Nacht eine Dichte vortäuschen würde, die es nicht gibt.
 - **Das Schlaffenster ist hinterlegt**, Trainings sind markiert, Lücken über 20 Minuten werden nicht überbrückt, sondern bleiben Lücken.
 - **Ein Stressband** über 24 Stunden zeigt auf einen Blick, wann der Tag ruhig und wann er angespannt war.
 - **Woher die Last kommt** steht darunter: gemessene Minuten, aus Schritten geschätzter Anteil, Abzug für Stress-Einheiten.
 - **Ablesen:** Mit der Maus über die Kurve fahren oder mit dem Finger darüberziehen zeigt eine senkrechte Linie, hebt den Punkt hervor und schreibt Wert und Uhrzeit darüber. Mit der Tastatur geht es über die Pfeiltasten Punkt für Punkt.
 - **Tag oder Woche:** Oben lässt sich auf eine Woche umschalten. Dann hängen sieben Tage aneinander, die Tagesgrenzen sind als feine Linien gezogen, unter jedem Abschnitt steht der Wochentag, und die Liste zeigt je Tag Mittelwert, Spitze und Zeit im erhöhten Bereich. Pfeile links und rechts blättern tage- oder wochenweise (mit Alt auch über die Tastatur).
+- **Wischen:** Schnell waagrecht über das Diagramm wischen wechselt zum Tag (bzw. zur Woche) davor oder danach. Langsames Ziehen liest weiter Werte ab.
 
 ## Täglicher Ablauf
 

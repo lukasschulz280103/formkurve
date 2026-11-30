@@ -45,7 +45,7 @@ export function bleStatus(nav = globalThis.navigator) {
 }
 
 export const BLE_GRUND = {
-  ios: 'Auf iPhone und iPad gibt es in Safari kein Web Bluetooth. Hier führt der Weg weiter über Zepp und Apple Health – oder über die native App, sobald es sie gibt.',
+  ios: 'Safari auf iPhone und iPad kann kein Bluetooth. Daten kommen hier über Zepp → Apple Health.',
   unsicher: 'Bluetooth geht nur über HTTPS. Auf der GitHub-Pages-Adresse ist das erfüllt.',
   fehlt: 'Dieser Browser kann kein Web Bluetooth. Chrome oder Edge auf Windows, macOS, Linux oder Android können es.',
 };

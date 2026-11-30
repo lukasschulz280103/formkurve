@@ -12,7 +12,7 @@ import { isNum } from '../core/stats.js';
 import { timingNote, eveningNote } from '../survey/timing.js';
 import { caffeineText } from '../model/caffeine.js';
 import { LEVELS } from '../model/stress.js';
-import { DaySheet, DayCurve, DAY_METRICS, daySeries, HrvCurve, hrvWindow } from './dayView.js';
+import { DaySheet, DayCurve, DAY_METRICS, daySeries, HrvCurve, hrvWindow, dauer } from './dayView.js';
 import { summarize, formGap } from '../model/hints.js';
 import { cardOn, withCard, cardSize, KURZ_SIZES } from './cards.js';
 import { Tile } from './tiles.js';
@@ -413,19 +413,19 @@ function DailyCard({ d, full = false, onOpen }) {
   const serie = useMemo(() => daySeries(d.date), [d.date, state.version]);
   const lvl = s ? LEVELS.find((l) => l.id === s.level) : null;
   const sub = s
-    ? html`<span class="tiny muted tnum">Stress Ø ${num(s.mean)} · ${s.levelLabel}</span>`
+    ? html`<span class="tiny muted tnum">Ø ${num(s.mean)} · ${s.levelLabel}</span>`
     : html`<span class="tiny muted">kein Pulsverlauf</span>`;
   return html`<${Card} id="daily" full=${full} title="Stress & Tagesverlauf" sub=${sub}>
     ${s ? html`<div class="row between" style="gap:12px;align-items:flex-end">
       <div class="stack-s">
         <span class="big tnum" style=${lvl?.stufe >= 2 ? 'color:var(--warn)' : ''}>${num(s.mean)}<span class="unit"> von 100</span></span>
-        <span class="small muted">Stufe ${s.stufe} von 3 · Spitze ${num(s.max)} um ${clock(s.maxAt)}</span>
+        <span class="small muted">${s.levelLabel} · Spitze ${num(s.max)} um ${clock(s.maxAt)}</span>
       </div>
       <div class="stack-s" style="text-align:right">
-        <span class="small tnum">${hours(s.minutes.erhoeht + s.minutes.hoch)} erhöht</span>
+        <span class="small tnum">${dauer(s.minutes.erhoeht + s.minutes.hoch)} erhöht</span>
         <span class="tiny muted tnum">Tagesruhe ${num(s.rest)} bpm</span>
       </div>
-    </div>` : html`<p class="small muted">Für diesen Tag liegt kein Pulsverlauf vor – ohne ihn gibt es weder Stress noch eine Last über den Tag.</p>`}
+    </div>` : html`<p class="small muted">Kein Pulsverlauf für diesen Tag – daher kein Stress.</p>`}
     ${serie ? html`<${DayCurve} series=${serie} metric=${DAY_METRICS[full ? 0 : 1]} höhe=${full ? 150 : 70} kompakt=${!full} />` : null}
     <button type="button" class="btn small ghost" style="justify-self:start" onClick=${() => onOpen(d.date)}>${full ? 'Alle Größen ansehen' : 'Verlauf ansehen'}</button>
   <//>`;
