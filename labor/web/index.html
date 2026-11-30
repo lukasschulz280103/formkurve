@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Formkurve Labor</title>
+  <meta name="description" content="Alle eigenen Werte am großen Bildschirm: Tabelle, Kurven, FHIR-Abfrage.">
+  <style>
+    :root {
+      color-scheme: dark light;
+      --bg: #0c0f14; --surface: #141922; --surface2: #1b2130; --line: #273041;
+      --ink: #e8edf6; --muted: #93a0b4; --accent: #e4564a; --ok: #4ec07a; --warn: #e0a33c;
+      --radius: 12px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+    }
+    @media (prefers-color-scheme: light) {
+      :root { --bg: #f6f7f9; --surface: #fff; --surface2: #f0f2f6; --line: #e2e6ee; --ink: #10141b; --muted: #5d6879; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.5; }
+    header { padding: 20px 24px 12px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+    h1 { font-size: 19px; margin: 0; letter-spacing: -0.2px; }
+    .muted { color: var(--muted); }
+    .tiny { font-size: 12px; }
+    main { padding: 20px 24px 60px; display: grid; gap: 20px; max-width: 1200px; }
+    section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+    h2 { font-size: 15px; margin: 0 0 12px; }
+    label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+    input, select, button {
+      font: inherit; color: inherit; background: var(--surface2);
+      border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
+    }
+    button { cursor: pointer; background: var(--surface2); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+    th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+    th:first-child, td:first-child { text-align: left; }
+    thead th { color: var(--muted); font-weight: 500; font-size: 12px; position: sticky; top: 0; background: var(--surface); }
+    .scroll { max-height: 420px; overflow: auto; border-radius: 8px; }
+    pre { background: var(--surface2); border-radius: 8px; padding: 12px; overflow: auto; max-height: 320px; font-size: 12px; margin: 0; }
+    svg { display: block; width: 100%; height: auto; }
+    .kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+    .kachel { background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+    .kachel b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+    .fehler { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Formkurve Labor</h1>
+    <span class="muted tiny" id="stand">nicht verbunden</span>
+    <span style="flex:1"></span>
+    <div class="row">
+      <label>Server <input id="server" size="26" placeholder="http://localhost:8787"></label>
+      <label>Token <input id="token" size="26" type="password" placeholder="Bearer-Token"></label>
+      <button class="primary" id="laden">Laden</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="uebersicht" hidden>
+      <h2>Letzter Tag</h2>
+      <div class="kacheln" id="kacheln"></div>
+    </section>
+
+    <section id="kurve-box" hidden>
+      <h2>Verlauf</h2>
+      <div class="row" style="margin-bottom:10px">
+        <label>Größe <select id="code"></select></label>
+        <label>von <input id="von" type="date"></label>
+        <label>bis <input id="bis" type="date"></label>
+        <button id="neu">Aktualisieren</button>
+      </div>
+      <svg id="kurve" viewBox="0 0 900 260" role="img" aria-label="Verlauf der gewählten Größe"></svg>
+    </section>
+
+    <section id="tabelle-box" hidden>
+      <h2>Tageswerte</h2>
+      <div class="scroll"><table id="tabelle"><thead></thead><tbody></tbody></table></div>
+      <p class="tiny muted" style="margin:10px 0 0">Mittelwert je Tag und Größe. Die Codes sind LOINC, wo es einen gibt; die Scores dieser App haben eigene Codes.</p>
+    </section>
+
+    <section id="fhir-box" hidden>
+      <h2>FHIR-Abfrage</h2>
+      <div class="row">
+        <label style="flex:1;min-width:280px">Pfad <input id="pfad" value="/fhir/Observation?code=40443-4&_count=5"></label>
+        <button id="frag">Abfragen</button>
+        <button id="caps">Was kann der Server?</button>
+      </div>
+      <pre id="antwort" style="margin-top:12px">–</pre>
+    </section>
+
+    <section id="protokoll-box" hidden>
+      <h2>Zugriffe</h2>
+      <div class="scroll"><table id="protokoll"><thead><tr><th>Zeit</th><th>Methode</th><th>Pfad</th><th>Status</th><th>Anzahl</th></tr></thead><tbody></tbody></table></div>
+    </section>
+  </main>
+
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    const NAMEN = {
+      '40443-4': 'Ruhepuls', '8867-4': 'Puls', '8873-2': 'Puls max', '80404-7': 'HRV (SDNN)',
+      '9279-1': 'Atemfrequenz', '59408-5': 'Sauerstoff', '8310-5': 'Temperatur',
+      '29463-7': 'Gewicht', '39156-5': 'BMI', '41950-7': 'Schritte', '41979-6': 'Energie',
+      '93832-4': 'Schlaf', '93831-6': 'Tiefschlaf', '93830-8': 'Leichtschlaf', '93829-0': 'REM',
+      tagesform: 'Tagesform', recovery: 'Erholung', schlafscore: 'Schlafscore',
+      last: 'Last', strain: 'Strain', fitness: 'Fitness', wachzeit: 'Wachzeit',
+      schlafeffizienz: 'Schlafeffizienz', training: 'Training', strecke: 'Strecke',
+    };
+    const name = (c) => NAMEN[c] || c;
+    const zahl = (x, d = 1) => (x == null ? '–' : new Intl.NumberFormat('de-DE', { maximumFractionDigits: d }).format(x));
+
+    const merk = {
+      get server() { return localStorage.getItem('labor:server') || location.origin; },
+      get token() { return localStorage.getItem('labor:token') || ''; },
+      set(server, token) {
+        localStorage.setItem('labor:server', server);
+        localStorage.setItem('labor:token', token);
+      },
+    };
+    $('server').value = merk.server;
+    $('token').value = merk.token;
+
+    let tage = [];
+
+    async function ruf(pfad) {
+      const res = await fetch(merk.server.replace(/\/$/, '') + pfad, { headers: { authorization: `Bearer ${merk.token}` } });
+      const txt = await res.text();
+      let body = txt;
+      try {
+        body = JSON.parse(txt);
+      } catch {
+        // kein JSON, dann als Text
+      }
+      if (!res.ok) throw new Error(body?.issue?.[0]?.diagnostics || `HTTP ${res.status}`);
+      return body;
+    }
+
+    async function laden() {
+      merk.set($('server').value.trim(), $('token').value.trim());
+      $('stand').textContent = 'lade …';
+      $('stand').classList.remove('fehler');
+      try {
+        const von = $('von').value || undefined;
+        const bis = $('bis').value || undefined;
+        const q = new URLSearchParams();
+        if (von) q.set('von', von);
+        if (bis) q.set('bis', bis);
+        const daten = await ruf(`/api/v1/tage${q.toString() ? `?${q}` : ''}`);
+        tage = daten.tage || [];
+        for (const el of ['uebersicht', 'kurve-box', 'tabelle-box', 'fhir-box', 'protokoll-box']) $(el).hidden = false;
+        $('stand').textContent = `${tage.length} Tage · Person ${daten.person}`;
+        zeigeKacheln();
+        fuelleCodes();
+        zeichne();
+        zeigeTabelle();
+        zeigeProtokoll();
+      } catch (e) {
+        $('stand').textContent = e.message;
+        $('stand').classList.add('fehler');
+      }
+    }
+
+    function alleCodes() {
+      const s = new Set();
+      for (const t of tage) for (const c of Object.keys(t.werte)) s.add(c);
+      return [...s].sort((a, b) => name(a).localeCompare(name(b), 'de'));
+    }
+
+    function zeigeKacheln() {
+      const letzter = tage[tage.length - 1];
+      $('kacheln').innerHTML = '';
+      if (!letzter) return;
+      const reihenfolge = ['tagesform', 'recovery', 'schlafscore', '40443-4', '80404-7', '93832-4', '41950-7', '41979-6'];
+      const codes = [...reihenfolge.filter((c) => letzter.werte[c]), ...Object.keys(letzter.werte).filter((c) => !reihenfolge.includes(c))];
+      for (const c of codes.slice(0, 10)) {
+        const w = letzter.werte[c];
+        const el = document.createElement('div');
+        el.className = 'kachel';
+        el.innerHTML = `<b>${zahl(w.mittel)}</b><span class="tiny muted">${name(c)} · ${w.einheit}</span>`;
+        $('kacheln').append(el);
+      }
+      $('uebersicht').querySelector('h2').textContent = `Letzter Tag – ${letzter.tag}`;
+    }
+
+    function fuelleCodes() {
+      const sel = $('code');
+      const vorher = sel.value;
+      sel.innerHTML = '';
+      for (const c of alleCodes()) {
+        const o = document.createElement('option');
+        o.value = c;
+        o.textContent = `${name(c)} (${c})`;
+        sel.append(o);
+      }
+      sel.value = vorher && alleCodes().includes(vorher) ? vorher : (alleCodes().includes('tagesform') ? 'tagesform' : alleCodes()[0] || '');
+    }
+
+    function zeichne() {
+      const code = $('code').value;
+      const punkte = tage.map((t) => ({ tag: t.tag, v: t.werte[code]?.mittel })).filter((p) => p.v != null);
+      const svg = $('kurve');
+      if (punkte.length < 2) {
+        svg.innerHTML = '<text x="12" y="24" fill="currentColor" font-size="13">Zu wenige Werte für eine Kurve.</text>';
+        return;
+      }
+      const W = 900;
+      const H = 260;
+      const pad = { l: 46, r: 12, t: 14, b: 26 };
+      const werte = punkte.map((p) => p.v);
+      const lo = Math.min(...werte);
+      const hi = Math.max(...werte);
+      const spanne = hi - lo || 1;
+      const x = (i) => pad.l + (i * (W - pad.l - pad.r)) / (punkte.length - 1);
+      const y = (v) => H - pad.b - ((v - lo) / spanne) * (H - pad.t - pad.b);
+      const d = punkte.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ');
+      const achsen = [lo, lo + spanne / 2, hi].map((v) => `
+        <line x1="${pad.l}" y1="${y(v)}" x2="${W - pad.r}" y2="${y(v)}" stroke="var(--line)" />
+        <text x="4" y="${y(v) + 4}" fill="var(--muted)" font-size="11">${zahl(v)}</text>`).join('');
+      const marken = [0, Math.floor(punkte.length / 2), punkte.length - 1].map((i) => `
+        <text x="${x(i)}" y="${H - 8}" fill="var(--muted)" font-size="11" text-anchor="middle">${punkte[i].tag.slice(5)}</text>`).join('');
+      svg.innerHTML = `${achsen}<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" />${marken}`;
+    }
+
+    function zeigeTabelle() {
+      const codes = alleCodes();
+      const thead = $('tabelle').querySelector('thead');
+      const tbody = $('tabelle').querySelector('tbody');
+      thead.innerHTML = `<tr><th>Tag</th>${codes.map((c) => `<th title="${c}">${name(c)}</th>`).join('')}</tr>`;
+      tbody.innerHTML = [...tage].reverse().map((t) => `<tr><td>${t.tag}</td>${codes.map((c) => `<td>${zahl(t.werte[c]?.mittel)}</td>`).join('')}</tr>`).join('');
+    }
+
+    async function zeigeProtokoll() {
+      try {
+        const { zugriffe } = await ruf('/api/v1/zugriffe');
+        $('protokoll').querySelector('tbody').innerHTML = zugriffe.slice(0, 50).map((z) => `<tr>
+          <td>${new Date(z.zeit).toLocaleString('de-DE')}</td><td>${z.methode}</td><td>${z.pfad}</td><td>${z.status}</td><td>${z.anzahl ?? ''}</td></tr>`).join('');
+      } catch {
+        $('protokoll-box').hidden = true;
+      }
+    }
+
+    $('laden').addEventListener('click', laden);
+    $('neu').addEventListener('click', laden);
+    $('code').addEventListener('change', zeichne);
+    $('frag').addEventListener('click', async () => {
+      try {
+        $('antwort').textContent = JSON.stringify(await ruf($('pfad').value.trim()), null, 1);
+      } catch (e) {
+        $('antwort').textContent = e.message;
+      }
+    });
+    $('caps').addEventListener('click', async () => {
+      const res = await fetch(merk.server.replace(/\/$/, '') + '/fhir/metadata');
+      $('antwort').textContent = JSON.stringify(await res.json(), null, 1);
+    });
+    if (merk.token) laden();
+  </script>
+</body>
+</html>

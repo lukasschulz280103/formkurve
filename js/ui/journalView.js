@@ -8,9 +8,10 @@ import { TimeChart } from './charts.js';
 import { Icon } from './icons.js';
 import { InfoButton } from './info.js';
 import { num, dayLabel, dateFull, dateLong } from './format.js';
-import { addDays, rangeKeys, clockMinutesCentered, hmToMinutes, minutesToHm } from '../core/time.js';
+import { addDays, rangeKeys, clockMinutesCentered, hmToMinutes, minutesToHm, dayStart } from '../core/time.js';
 import { hrMaxOf } from '../core/config.js';
-import { median } from '../core/stats.js';
+import { median, isNum } from '../core/stats.js';
+import { residualAt } from '../model/caffeine.js';
 import { weekStart, isoWeek } from '../model/periods.js';
 import * as J from '../journal/journal.js';
 import { SportPicker } from './workouts.js';
@@ -199,6 +200,9 @@ function WaterCard({ date, rec, settings }) {
     <div class="j-figure"><span class="big">${list.length ? liters(ml) : '0 l'}</span><span class="muted small">${list.length ? `${Math.round((ml / goal) * 100)} % vom Ziel` : 'noch nichts eingetragen'}</span></div>
     <${Meter} ratio=${ml / goal} label=${`${liters(ml)} von ${liters(goal)}`} />
     <p class="tiny muted">${left > 0 ? `Noch ${liters(left)} bis zum Ziel.` : 'Ziel erreicht.'} Kaffee und schwarzer Tee stehen beim Koffein.</p>
+    ${list.length && left > 0 && !J.daySummary(rec)?.waterComplete ? html`<p class="tiny muted">
+      Der Tag zählt als offen: Solange nach 18 Uhr nichts mehr dazukommt, wertet die App das als Messlücke und nicht als „zu wenig getrunken“.
+    </p>` : null}
     <div class="row wrap j-actions">
       <button type="button" class="btn small" onClick=${() => add(glassMl)}><${Icon} name="plus" size=${16} />Glas ${liters(glassMl)}</button>
       <button type="button" class="btn small" onClick=${() => add(bottleMl)}><${Icon} name="plus" size=${16} />Flasche ${liters(bottleMl)}</button>
@@ -252,6 +256,14 @@ function CaffeineCard({ date, rec }) {
     const gap = onset - (hmToMinutes(last) - 1440);
     if (gap > 0) gapText = `${num(gap / 60, 1)} h vor deiner üblichen Einschlafzeit (${minutesToHm(onset)})`;
   }
+  // Was beim Einschlafen noch im Körper wäre: Dosis und Uhrzeit zusammen gerechnet.
+  // Für vergangene Tage nimmt die App die echte Einschlafzeit, für heute die übliche.
+  const tag = state.results?.days?.get(date);
+  const echt = tag?.caffeine?.n ? tag.caffeine : null;
+  const onsetMs = onset == null ? null : dayStart(date) + (1440 + onset) * 60000;
+  const reihe = list.map((e) => ({ at: J.entryAt(date, e), mg: e.mg })).filter((e) => isNum(e.at) && isNum(e.mg));
+  const rest = echt?.residualMg ?? (onsetMs && reihe.length ? residualAt(reihe, onsetMs, state.repo.settings.model.form.lifestyle.halfLifeH) : null);
+  const ersterAbstand = echt?.firstLatencyH ?? null;
   const add = async (kind) => {
     const id = await quickCaffeine(date, kind);
     if (date !== J.journalToday()) setEditing(id);
@@ -266,6 +278,7 @@ function CaffeineCard({ date, rec }) {
     </div>
     <${Meter} ratio=${mg / J.CAFFEINE_DAY_MAX} over=${over} label=${`${num(mg)} von 400 mg`} />
     ${last ? html`<p class="tiny muted">Zuletzt ${J.clockOf(last)}${gapText ? ` · ${gapText}` : ''}.</p>` : null}
+    ${isNum(rest) ? html`<p class="tiny muted">${echt ? 'Beim Einschlafen' : 'Bei deiner üblichen Einschlafzeit'} wären noch etwa <b>${num(Math.round(rest))} mg</b> im Körper – Koffein halbiert sich etwa alle ${num(state.repo.settings.model.form.lifestyle.halfLifeH, 1)} Stunden.${isNum(ersterAbstand) ? ` Der erste Schluck kam ${num(ersterAbstand, 1)} h nach dem Aufwachen.` : ''}</p>` : null}
     <div class="chips j-actions" role="group" aria-label="Getränk eintragen">
       ${kinds.map((id) => html`<button type="button" class="chip" onClick=${() => add(id)}><${Icon} name="plus" size=${15} />${J.CAFFEINE_BY_ID[id].label}</button>`)}
       <button type="button" class="chip ghost" aria-expanded=${more ? 'true' : 'false'} onClick=${() => setMore(!more)}>${more ? 'Weniger' : 'Mehr'}</button>

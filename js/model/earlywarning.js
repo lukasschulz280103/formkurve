@@ -159,7 +159,7 @@ const DETECTORS = [infection, restingHeartRate, oxygen, shortSleep, mood];
  * Alle aktuell zutreffenden Warnungen, wichtigste zuerst.
  * `snoozed` sind Kennungen, die der Nutzer quittiert hat und die gerade pausieren.
  */
-export function earlyWarnings({ days, today, settings, snoozed = [] }) {
+export function earlyWarnings({ days, today, settings, snoozed = [], extra = [] }) {
   const p = settings.model.warn;
   if (!p) return [];
   const out = [];
@@ -167,6 +167,9 @@ export function earlyWarnings({ days, today, settings, snoozed = [] }) {
     const w = fn(days, today, p, settings);
     if (w && !snoozed.includes(w.id)) out.push(w);
   }
+  // Von außen gereichte Meldungen (etwa die Infektgefahr aus analysis/illness.js):
+  // sie brauchen die Krankheitsepisoden und entstehen darum nicht hier.
+  for (const w of extra) if (w && !snoozed.includes(w.id)) out.push(w);
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'warn' ? -1 : 1));
 }
 

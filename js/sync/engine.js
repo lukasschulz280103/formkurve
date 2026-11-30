@@ -9,6 +9,7 @@ import { deflateSync, inflateSync } from '../vendor/fflate.js';
 import { pack, unpack, encryptBytes, decryptBytes, randomBytes, randomId, deriveKek, unwrapDataKey, normalizeCode } from '../auth/crypto.js';
 import { mergeBucket } from '../data/rawindex.js';
 import { mergeJournal } from '../journal/journal.js';
+import { photoFromItem } from '../data/photoitem.js';
 import { QUESTION_BY_ID, MODULES } from '../survey/catalog.js';
 import { createClient, encodeFields, SyncError, REAUTH_CODES } from './firebase.js';
 
@@ -23,10 +24,11 @@ const OVERLAP_MS = 120000;
 
 export const KV = { auth: 'sync:auth', state: 'sync:state', outbox: 'sync:outbox', idk: 'sync:idk' };
 
-// Stand des Abgleichs. 2 (Version 0.5): Bereich „journal“. Ältere Versionen haben solche Einträge anderer
-// Geräte übersprungen, deshalb holt jedes Gerät nach dem Update einmal alles neu (Zusammenführen ist verlustfrei).
-export const SYNC_FORMAT = 2;
-const STORES_SYNCED = ['raw', 'survey', 'workouts', 'settings', 'journal'];
+// Stand des Abgleichs. 2 (Version 0.5): Bereich „journal“. 3 (Version 0.14): Bereiche „context“ (Umwelt)
+// und „media“ (Bilder). Ältere Versionen haben solche Einträge anderer Geräte übersprungen, deshalb holt
+// jedes Gerät nach dem Update einmal alles neu (Zusammenführen ist verlustfrei).
+export const SYNC_FORMAT = 3;
+const STORES_SYNCED = ['raw', 'survey', 'workouts', 'settings', 'journal', 'context', 'media'];
 
 const b64 = (u) => {
   let s = '';
@@ -129,8 +131,11 @@ export class SyncEngine {
     const idk = await this.repo.getKv(KV.idk);
     if (idk) this.idKey = await importIdKey(unb64(idk));
     if (this.state && (this.state.format || 1) < SYNC_FORMAT) {
+      const vorher = this.state.format || 1;
       this.state = { ...this.state, cursor: null, format: SYNC_FORMAT };
       await this.saveState();
+      // Neue Bereiche gab es vorher nicht, also liegen sie nur hier: einmal hochschicken.
+      if (vorher < 3) await this.markStores(['context', 'media']);
     }
     if (this.state) this.status.lastSync = this.state.lastSync || 0;
     return this.linked;
@@ -167,6 +172,20 @@ export class SyncEngine {
     const now = Date.now();
     for (const [s, k] of this.repo.syncKeys()) this.outbox[`${s}${SEP}${k}`] = now;
     return this.saveOutbox();
+  }
+
+  /** Nur die Einträge bestimmter Bereiche zum Hochladen vormerken. */
+  async markStores(stores) {
+    const now = Date.now();
+    const wanted = new Set(stores);
+    let n = 0;
+    for (const [s2, k] of this.repo.syncKeys()) {
+      if (!wanted.has(s2)) continue;
+      this.outbox[`${s2}${SEP}${k}`] = now;
+      n++;
+    }
+    if (n) await this.saveOutbox();
+    return n;
   }
 
   stop() {
@@ -378,6 +397,27 @@ export class SyncEngine {
     await repo.applyRemote('workouts', workouts);
     applied += workouts.length;
 
+    // Umweltdaten: je Tag die Felder vereinigen, bei Streit gilt der eigene Wert (er gehört zum eigenen Ort)
+    const context = [];
+    for (const { k, v } of batches.context) {
+      const local = repo.context.get(k);
+      const merged = { ...v, ...(local || {}) };
+      if (!sameValue(merged, local)) context.push([k, merged]);
+      if (local && !sameValue(merged, v)) dirty.push(['context', k]);
+    }
+    await repo.applyRemote('context', context);
+    applied += context.length;
+
+    // Bilder: ein Bild ändert sich nie, es kommt nur dazu
+    const media = [];
+    for (const { k, v } of batches.media) {
+      if (pending('media', k) || (await repo.readPhotoRecord(k))) continue;
+      const rec = photoFromItem(v);
+      if (rec) media.push([k, rec]);
+    }
+    await repo.applyRemote('media', media);
+    applied += media.length;
+
     const settings = batches.settings.filter(({ k }) => !pending('settings', k)).map(({ k, v }) => [k, v]);
     if (settings.length && !sameValue(settings[settings.length - 1][1], repo.settings)) {
       await repo.applyRemote('settings', settings);
@@ -411,7 +451,7 @@ export class SyncEngine {
     };
     for (const [id, ts] of entries) {
       const [store, key] = id.split(SEP);
-      const value = this.repo.readSyncItem(store, key);
+      const value = await this.repo.readSyncItem(store, key);
       const name = this.client.docName(this.itemPath(await this.docId(store, key)));
       const meta = { e: this.state.epoch || 1, dev: this.state.deviceId };
       let write;

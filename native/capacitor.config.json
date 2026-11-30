@@ -1,0 +1,20 @@
+{
+  "appId": "app.formkurve",
+  "appName": "Formkurve",
+  "webDir": "../dist/pages",
+  "bundledWebRuntime": false,
+  "ios": {
+    "contentInset": "always",
+    "limitsNavigationsToAppBoundDomains": true
+  },
+  "plugins": {
+    "BluetoothLe": {
+      "displayStrings": {
+        "scanning": "Suche Gerät …",
+        "cancel": "Abbrechen",
+        "availableDevices": "Gefundene Geräte",
+        "noDeviceFound": "Kein Gerät gefunden"
+      }
+    }
+  }
+}

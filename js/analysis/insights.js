@@ -6,6 +6,7 @@ import { effectiveAnswers } from '../survey/engine.js';
 import { SUPPLEMENTS, allSupplements, supplementTargets, supplementsOf } from '../survey/supplements.js';
 import { isHoliday, moonAge } from '../context/calendar.js';
 import { journalAnswers, sportSessions, isEmptyDay } from '../journal/journal.js';
+import { illnessAnalysis, illnessRisk, illnessRiskWarning } from './illness.js';
 
 const LAT_SUBJ = { lt15: 10, '15-30': 22, '30-60': 45, gt60: 75 };
 
@@ -52,6 +53,11 @@ export const FACTORS = [
   F('alc2', 'Gewohnheiten', '2 oder mehr alkoholische Getränke', (c) => (c.a.A3 === false ? 0 : c.a.A3 === true ? c.a.X1 : undefined), (v) => isNum(v) && v >= 2, (v) => v === 0, ['hrv', 'rhr', 'recovery', 'rem'], { aLabel: '2+ Getränke', bLabel: 'keine', dose: [[0, '0'], [1, '1'], [2, '2'], [3, '3+']] }),
   F('alcLate', 'Gewohnheiten', 'Letztes Getränk nach 22 Uhr', (c) => (c.a.A3 === true ? time(c.a.X2) : undefined), (v) => isNum(v) && v >= 22 * 60, (v) => isNum(v) && v < 22 * 60, ['hrv', 'rhr', 'rem'], { aLabel: 'nach 22 Uhr', bLabel: 'früher' }),
   F('cafLate', 'Gewohnheiten', 'Koffein nach 14 Uhr', (c) => (c.a.A4 === 0 ? -1 : (c.a.A4 ?? 0) > 0 ? time(c.a.A4t) : undefined), (v) => isNum(v) && v >= 14 * 60, (v) => v === -1 || (isNum(v) && v < 14 * 60), ['latency', 'latencySubj', 'deep', 'sleepScore', 'efficiency'], { aLabel: 'nach 14 Uhr', bLabel: 'früher oder keins' }),
+  // Koffein mit Uhrzeiten aus dem Logbuch: Rest zum Einschlafen, Abstand zum Bett,
+  // und der erste Schluck nach dem Aufwachen (letzteres ohne Bewertung, nur geprüft)
+  F('cafResidual', 'Gewohnheiten', 'Viel Restkoffein beim Einschlafen (ab 75 mg)', (c) => c.day?.caffeine?.residualMg, (v) => isNum(v) && v >= 75, (v) => isNum(v) && v <= 10, ['latency', 'latencySubj', 'deep', 'sleepScore', 'efficiency', 'hrv'], { aLabel: 'ab 75 mg', bLabel: 'bis 10 mg', dose: [[0, '0'], [25, '25'], [75, '75'], [150, '150+']] }),
+  F('cafNearBed', 'Gewohnheiten', 'Letztes Koffein unter 4 h vor dem Einschlafen', (c) => c.day?.caffeine?.lastBeforeBedH, (v) => isNum(v) && v <= 4, (v) => isNum(v) && v >= 8, ['latency', 'latencySubj', 'deep', 'sleepScore'], { aLabel: 'unter 4 h', bLabel: 'ab 8 h' }),
+  F('cafFirstEarly', 'Gewohnheiten', 'Erster Kaffee in der ersten halben Stunde', (c) => c.day?.caffeine?.firstLatencyH, (v) => isNum(v) && v <= 0.5, (v) => isNum(v) && v >= 2, ['latency', 'latencySubj', 'sleepScore', 'feel'], { aLabel: 'bis 30 min', bLabel: 'ab 2 h' }),
   F('cafMuch', 'Gewohnheiten', '3 oder mehr koffeinhaltige Getränke', (c) => c.a.A4, (v) => isNum(v) && v >= 3, (v) => isNum(v) && v <= 1, ['latency', 'latencySubj', 'deep', 'hrv'], { aLabel: '3+', bLabel: '0–1', dose: [[0, '0'], [1, '1'], [2, '2'], [3, '3+']] }),
   F('mealLate', 'Gewohnheiten', 'Letzte Mahlzeit nach 21 Uhr', (c) => time(c.a.A5), (v) => isNum(v) && v >= 21 * 60, (v) => isNum(v) && v < 21 * 60 && v > 4 * 60, ['rhr', 'hrv', 'efficiency', 'sleepScore'], { aLabel: 'nach 21 Uhr', bLabel: 'früher' }),
   F('mealHeavy', 'Gewohnheiten', 'Schwere letzte Mahlzeit', (c) => c.a.A5s, (v) => v === 'schwer', (v) => v === 'leicht' || v === 'normal', ['rhr', 'hrv', 'deep', 'efficiency'], { aLabel: 'schwer', bLabel: 'leicht oder normal' }),
@@ -90,6 +96,8 @@ export const FACTORS = [
   // Gemessen
   F('highStrain', 'Messung', 'Hoher Strain (ab 70)', (c) => c.day?.strain, (v) => isNum(v) && v >= 70, (v) => isNum(v) && v < 40, ['recovery', 'hrv', 'rhr', 'deep'], { aLabel: 'Strain ≥ 70', bLabel: 'Strain < 40' }),
   F('lowSteps', 'Messung', 'Wenig Schritte (< 5.000)', (c) => c.day?.steps, (v) => isNum(v) && v < 5000, (v) => isNum(v) && v >= 10000, ['sleepScore', 'latency', 'latencySubj', 'deep'], { aLabel: '< 5.000', bLabel: '≥ 10.000' }),
+  // Nicht Lebensstil, sondern Messart: wann der Check ausgefüllt wurde, verschiebt das Urteil
+  F('lateCheck', 'Messung', 'Morgencheck erst 3 h nach dem Aufwachen', (c) => c.day?.timing?.morningLagH, (v) => isNum(v) && v >= 3, (v) => isNum(v) && v <= 1, ['feel'], { lag: 0, aLabel: 'ab 3 h', bLabel: 'bis 1 h' }),
   F('napMeasured', 'Messung', 'Nickerchen über 30 Minuten', (c) => c.day?.napMin, (v) => isNum(v) && v >= 30, (v) => v === 0, ['latency', 'latencySubj', 'deep', 'sleepScore']),
 
   // Schlafumgebung (Antworten gelten fort)
@@ -146,7 +154,7 @@ export const FACTORS = [
   F('sportH', 'Glück', 'Sport am Tag (ab 30 Minuten)', (c) => sportMinutes(c), (v) => isNum(v) && v >= 30, (v) => v === 0, ['happy'], { lag: 0, aLabel: 'ab 30 min', bLabel: 'kein Sport' }),
   F('workLongH', 'Glück', 'Langer Arbeitstag (ab 9 h)', (c) => c.j?.work, (v) => isNum(v) && v >= 9, (v) => isNum(v) && v > 0 && v <= 8, ['happy'], { lag: 0, aLabel: 'ab 9 h', bLabel: '1–8 h' }),
   F('dayOffH', 'Glück', 'Arbeitsfreier Tag', (c) => c.j?.work, (v) => v === 0, (v) => isNum(v) && v > 0, ['happy'], { lag: 0, aLabel: 'frei', bLabel: 'Arbeitstag' }),
-  F('waterLowH', 'Glück', 'Wenig getrunken (unter 1,5 l)', (c) => c.j?.waterMl, (v) => isNum(v) && v < 1500, (v) => isNum(v) && v >= 1500, ['happy'], { lag: 0, aLabel: 'unter 1,5 l', bLabel: 'ab 1,5 l' }),
+  F('waterLowH', 'Glück', 'Wenig getrunken (unter 1,5 l)', (c) => (c.j?.waterComplete ? c.j.waterMl : null), (v) => isNum(v) && v < 1500, (v) => isNum(v) && v >= 1500, ['happy'], { lag: 0, aLabel: 'unter 1,5 l', bLabel: 'ab 1,5 l' }),
   F('stressH', 'Glück', 'Hoher Stress (4–5)', (c) => c.a.A1, (v) => v >= 4, (v) => v <= 2, ['happy'], { lag: 0, aLabel: 'Stress 4–5', bLabel: 'Stress 1–2' }),
   F('daylightH', 'Glück', 'Über 1 Stunde Tageslicht', (c) => c.a.A9, (v) => v === 'gt60', (v) => v === 'lt15', ['happy'], { lag: 0, aLabel: '> 60 min', bLabel: '< 15 min' }),
   F('natureH', 'Glück', 'Zeit in der Natur', (c) => c.a.P6, (v) => v === true, (v) => v === false, ['happy'], { lag: 0 }),
@@ -317,6 +325,16 @@ export async function computeInsights({ dates, days, survey, journal = new Map()
   const rank = { hoch: 0, mittel: 1, gering: 2 };
   tests.sort((a, b) => rank[a.confidence] - rank[b.confidence] || Math.abs(b.std) - Math.abs(a.std));
 
+  // Krankheitstage: was ging den Infekten voraus, und wie steht es gerade?
+  // Läuft hier mit, weil es dieselben Tage braucht und ebenfalls rechenintensiv ist.
+  const resultsObj = { dates, days };
+  const illnessAnalysis_ = illnessAnalysis({ results: resultsObj, survey, journal, settings });
+  const illness = {
+    analysis: illnessAnalysis_,
+    risk: illnessRisk({ results: resultsObj, survey, journal, analysis: illnessAnalysis_ }),
+    warning: illnessRiskWarning({ results: resultsObj, survey, journal, analysis: illnessAnalysis_ }),
+  };
+
   onProgress?.(1);
   return {
     computedAt: Date.now(),
@@ -324,6 +342,7 @@ export async function computeInsights({ dates, days, survey, journal = new Map()
     results: tests,
     insufficient: insufficient.sort((a, b) => Math.min(b.nA, b.nB) - Math.min(a.nA, a.nB)),
     feel: feelingMatch(dates, days),
+    illness,
     totalTests: tests.length,
   };
 }

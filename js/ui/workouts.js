@@ -1,17 +1,17 @@
 // Sport: erkannte Abschnitte bestätigen, Art und Zeitraum wählen, Zusammenfassung lesen.
 import { html, useState, useMemo, useEffect, useRef } from '../vendor/preact-htm.js';
-import { state, changeJournal, toast, saveSettings } from './state.js';
+import { state, changeJournal, toast, saveSettings, loadPoolModel, poolModelNow } from './state.js';
 import { num, hours } from './format.js';
 import { isNum } from '../core/stats.js';
 import { addDays } from '../core/time.js';
 import { hrMaxOf } from '../core/config.js';
 import { zoneMinutes } from '../model/scores.js';
 import { SPORTS, SPORT, SPORT_GROUPS, sportLabel, coarseKind } from '../model/sports.js';
-import { sessionSuggestions, learn, stepsBetween } from '../model/detect.js';
+import { learnNegative, sessionSuggestions, learn, stepsBetween } from '../model/detect.js';
 import * as J from '../journal/journal.js';
 import { sessionsOfDay, mergeSessions, setPatch } from '../journal/sessions.js';
 import { Icon } from './icons.js';
-import { SessionEdit, Photo } from './sessionEdit.js';
+import { SessionEdit, Photo, blankSession } from './sessionEdit.js';
 
 const MIN = 60000;
 /** Pulsbereich einer Zone in Schlägen, aus Ruhepuls und Maximalpuls. */
@@ -68,11 +68,18 @@ async function confirmSession(sess, sportId, startHHMM, minutes) {
   toast(`${s.label} eingetragen. Die Erkennung lernt daraus.`);
 }
 
-async function dismissSession(key) {
+/**
+ * „Kein Sport“: den Zeitraum nicht wieder fragen – und aus den Merkmalen lernen,
+ * wie Alltag bei diesem Menschen aussieht, damit ähnliche Abschnitte künftig
+ * gar nicht mehr gefragt werden.
+ */
+async function dismissSession(sess) {
   const cur = state.repo.settings.learned || {};
-  const list = [...(cur.notSport || []), key].slice(-200);
-  await saveSettings({ ...state.repo.settings, learned: { ...cur, notSport: list } });
-  toast('Gemerkt: kein Sport');
+  const list = [...(cur.notSport || []), sess.key].slice(-200);
+  const nein = learnNegative(cur.sport, sess);
+  await saveSettings({ ...state.repo.settings, learned: { ...cur, notSport: list, sport: nein } });
+  const n = nein.nicht?.length || 0;
+  toast(n >= 4 ? 'Gemerkt. Ähnliche Abschnitte fragt die App künftig nicht mehr.' : 'Gemerkt: kein Sport');
 }
 
 /** Ein erkannter Abschnitt mit Vorschlag, Art und Zeitraum zum Ändern. */
@@ -105,15 +112,16 @@ function Candidate({ sess }) {
       ${isNum(sess.steps) ? `${num(sess.steps)} Schritte (${num(sess.spm, 0)} je Minute)` : 'Keine Schritte gezählt'}${sess.energy ? ` · ${num(sess.energy)} kcal` : ''}.
       Puls lag über ${num(sess.floor)} bpm.
     </p>
+    ${sess.wohlKeinSport ? html`<p class="small muted" style="margin:-4px 0 8px">Sieht aus wie Abschnitte, die du schon als „kein Sport“ abgelehnt hast. Noch einmal abgelehnt, und die App fragt bei solchen Mustern nicht mehr.</p>` : null}
     <${SportPicker} id=${`cand-${sess.key}`} value=${sport} onChange=${setSport} top=${sess.ranked.map((r) => r.id)} />
     <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap;align-items:flex-end">
-      <label>Von <input class="field" type="time" value=${von} onInput=${(e) => setVon(e.currentTarget.value)} /></label>
-      <label>Bis <input class="field" type="time" value=${bis} onInput=${(e) => setBis(e.currentTarget.value)} /></label>
+      <label class="field-label">Von <input class="field" type="time" value=${von} onInput=${(e) => setVon(e.currentTarget.value)} /></label>
+      <label class="field-label">Bis <input class="field" type="time" value=${bis} onInput=${(e) => setBis(e.currentTarget.value)} /></label>
       <span class="muted small tnum">${num(dauer)} min</span>
     </div>
     <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
       <button type="button" class="btn primary" disabled=${busy} onClick=${ok}>Eintragen</button>
-      <button type="button" class="btn ghost" disabled=${busy} onClick=${() => dismissSession(sess.key)}>Kein Sport</button>
+      <button type="button" class="btn ghost" disabled=${busy} onClick=${() => dismissSession(sess)}>Kein Sport</button>
     </section>
   </div>`;
 }
@@ -122,6 +130,11 @@ function Candidate({ sess }) {
 export function DetectCard({ date }) {
   const repo = state.repo;
   const s = repo.settings;
+  // Das anonyme Durchschnittsmodell liegt im Gerätespeicher; es verbessert nur die Startwerte
+  const [pool, setPool] = useState(poolModelNow());
+  useEffect(() => {
+    if (!pool && s.pool?.use !== false) loadPoolModel().then(setPool).catch(() => {});
+  }, []);
   const res = state.results;
   const d = res?.days?.get(date);
   const liste = useMemo(() => {
@@ -147,17 +160,19 @@ export function DetectCard({ date }) {
         sleep: d.sleep,
         model: s.learned?.sport,
         settings: s,
+        pool,
         skip: s.learned?.notSport || [],
       });
     } catch {
       return [];
     }
-  }, [date, state.version, d?.workouts?.length]);
+  }, [date, state.version, d?.workouts?.length, pool]);
   if (!liste.length) return null;
   return html`<section class="card" aria-labelledby="h-detect">
     <div class="card-head"><h2 id="h-detect">War das Sport?</h2><span class="tiny muted">${liste.length} erkannt</span></div>
     <p class="small ink2" style="margin-bottom:10px">Dein Puls lag über längere Zeit erhöht, ohne dass ein Training eingetragen ist. Sag, was es war – die Erkennung wird davon besser.</p>
     <div class="stack">${liste.map((x) => html`<${Candidate} key=${x.key} sess=${x} />`)}</div>
+    ${liste[0]?.stillCount ? html`<p class="tiny muted" style="margin-top:8px">${liste[0].stillCount} weitere${liste[0].stillCount === 1 ? 'n' : ''} Abschnitt${liste[0].stillCount === 1 ? '' : 'e'} hat die App nicht gefragt: ${liste[0].stillCount === 1 ? 'er sieht' : 'sie sehen'} aus wie Alltag, den du schon abgelehnt hast.</p>` : null}
   </section>`;
 }
 
@@ -238,12 +253,112 @@ export function WorkoutsCard({ onOpen, full = false, Card }) {
   return html`<${WorkoutFeed} list=${alle} onOpen=${onOpen} kopf=${kopf} Card=${Card} />`;
 }
 
+/**
+ * Durchschnitte je Sportart über den ganzen Zeitraum. Tempo wird aus den Summen
+ * gerechnet, nicht als Mittel der Einzeltempos – sonst zählt eine 2-km-Runde so viel
+ * wie ein Halbmarathon.
+ */
+export function sportStats(list) {
+  const map = new Map();
+  for (const w of list) {
+    if (w.stress) continue;
+    const id = w.sport || w.kind || 'andere';
+    let s = map.get(id);
+    if (!s) {
+      s = { id, label: sportLabel(id), n: 0, min: 0, km: 0, hrSum: 0, hrMin: 0, kcal: 0, erste: w.date, letzte: w.date };
+      map.set(id, s);
+    }
+    s.n++;
+    s.min += w.durMin || 0;
+    if (isNum(w.km)) s.km += w.km;
+    if (isNum(w.kcal)) s.kcal += w.kcal;
+    if (isNum(w.avgHr) && w.durMin > 0) { s.hrSum += w.avgHr * w.durMin; s.hrMin += w.durMin; }
+    if (w.date < s.erste) s.erste = w.date;
+    if (w.date > s.letzte) s.letzte = w.date;
+  }
+  return [...map.values()].map((s) => ({
+    ...s,
+    dauerØ: s.n ? s.min / s.n : null,
+    kmØ: s.km > 0 ? s.km / s.n : null,
+    hrØ: s.hrMin ? s.hrSum / s.hrMin : null,
+    kcalØ: s.kcal > 0 ? s.kcal / s.n : null,
+    tempo: s.km > 0 && s.min > 0 ? tempo({ km: s.km, durMin: s.min, sport: s.id }) : null,
+  })).sort((a, b) => b.min - a.min);
+}
+
+/** Monatswerte einer Sportart: so wird sichtbar, ob es über die Jahre besser wird. */
+export function sportTrend(list, sportId) {
+  const map = new Map();
+  for (const w of list) {
+    if (w.stress) continue;
+    if (sportId && (w.sport || w.kind) !== sportId) continue;
+    const m = w.date.slice(0, 7);
+    let s = map.get(m);
+    if (!s) { s = { monat: m, n: 0, min: 0, km: 0, hrSum: 0, hrMin: 0 }; map.set(m, s); }
+    s.n++;
+    s.min += w.durMin || 0;
+    if (isNum(w.km)) s.km += w.km;
+    if (isNum(w.avgHr) && w.durMin > 0) { s.hrSum += w.avgHr * w.durMin; s.hrMin += w.durMin; }
+  }
+  return [...map.values()].sort((a, b) => (a.monat < b.monat ? -1 : 1)).map((s) => ({
+    ...s,
+    dauerØ: s.n ? s.min / s.n : null,
+    kmØ: s.km > 0 ? s.km / s.n : null,
+    hrØ: s.hrMin ? s.hrSum / s.hrMin : null,
+    tempo: s.km > 0 && s.min > 0 ? tempo({ km: s.km, durMin: s.min, sport: sportId }) : null,
+  }));
+}
+
+/** Eine Reihe Monatswerte als schlichter Balken mit Zahl darüber. */
+function TrendBars({ reihe, feld, label, einheit, digits = 0 }) {
+  const werte = reihe.map((r) => r[feld]).filter((x) => isNum(x));
+  if (werte.length < 2) return null;
+  const hi = Math.max(...werte);
+  const min = Math.min(...werte);
+  // Nicht bei null anfangen: zwischen 57 und 60 Minuten wäre sonst kein Unterschied zu
+  // sehen. Die Spanne steht daneben, damit die Balken nicht mehr behaupten, als sie zeigen.
+  const lo = min < hi * 0.25 ? 0 : min - (hi - min) * 0.4;
+  const monat = (m) => new Date(`${m}-01T12:00:00`).toLocaleDateString('de-DE', { month: 'short', year: '2-digit' });
+  return html`<div class="sporttrend">
+    <div class="row between tiny"><span class="ink2">${label}</span>
+      <span class="muted tnum">${num(werte[0], digits)} → ${num(werte[werte.length - 1], digits)} ${einheit}</span></div>
+    <div class="bars" role="img" aria-label=${`${label} je Monat: ${reihe.map((r) => `${monat(r.monat)} ${isNum(r[feld]) ? `${num(r[feld], digits)} ${einheit}` : 'keine Daten'}`).join(', ')}`}>
+      ${reihe.map((r, i) => html`<span key=${r.monat} class=${`bar${isNum(r[feld]) ? '' : ' leer'}${i === reihe.length - 1 ? ' jetzt' : ''}`}
+        style=${`height:${isNum(r[feld]) ? Math.max(6, ((r[feld] - lo) / Math.max(1e-9, hi - lo)) * 100) : 6}%`}
+        title=${`${monat(r.monat)}: ${isNum(r[feld]) ? `${num(r[feld], digits)} ${einheit}` : 'keine Einheit'}`}></span>`)}
+    </div>
+    <div class="row between tiny muted"><span>${monat(reihe[0].monat)}</span>
+      <span class="tnum">Achse ${num(lo, digits)}–${num(hi, digits)}</span>
+      <span>${monat(reihe[reihe.length - 1].monat)}</span></div>
+  </div>`;
+}
+
+/** Alle Einheiten der gesamten Zeit – Grundlage für Filter und Statistik. */
+export function allWorkouts(results, repo, today) {
+  const out = [];
+  const dates = new Set([...(results?.dates || []), ...(repo.journal ? [...repo.journal.keys()] : [])]);
+  for (const date of dates) {
+    if (!date || date > today) continue;
+    const d = results?.days?.get(date);
+    const rec = repo.journal?.get(date);
+    for (const w of sessionsOfDay(d?.workouts || [], rec, date)) out.push({ ...w, quelle: w.eigen ? 'Logbuch' : w.src || 'Messung' });
+  }
+  return out.sort((a, b) => b.t - a.t);
+}
+
 /** Trainings als Feed: bearbeiten, ausblenden, als Stress markieren, zusammenlegen. */
 function WorkoutFeed({ list, onOpen, kopf, Card }) {
   const [edit, setEdit] = useState(null);
   const [pickMode, setPickMode] = useState(false);
   const [picked, setPicked] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState('alle');
+  const [zeigeStats, setZeigeStats] = useState(false);
+  const alle = useMemo(() => allWorkouts(state.results, state.repo, state.today), [state.version, state.journalVersion]);
+  const stats = useMemo(() => sportStats(alle), [alle]);
+  const gefiltert = filter === 'alle' ? list : alle.filter((w) => (w.sport || w.kind) === filter);
+  const trend = useMemo(() => (filter === 'alle' ? [] : sportTrend(alle, filter)), [alle, filter]);
+  const dieser = stats.find((s) => s.id === filter) || null;
   const toggle = (w) => setPicked((p) => (p.some((x) => x.key === w.key) ? p.filter((x) => x.key !== w.key) : [...p, w]));
   const tage = [...new Set(picked.map((x) => x.date))];
   const zusammen = async () => {
@@ -278,11 +393,45 @@ function WorkoutFeed({ list, onOpen, kopf, Card }) {
     }
   };
   return html`<${Card} id="workouts" full=${true} title="Trainings" sub=${kopf}>
-    <div class="row between" style="margin-bottom:10px">
-      <span class="small muted">${list.length} Einheiten</span>
-      <button type="button" class="btn small ghost" aria-pressed=${pickMode ? 'true' : 'false'}
-        onClick=${() => { setPickMode(!pickMode); setPicked([]); }}>${pickMode ? 'Fertig' : 'Auswählen'}</button>
+    <div class="row between" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">
+      <span class="small muted">${gefiltert.length} ${gefiltert.length === 1 ? 'Einheit' : 'Einheiten'}${filter === 'alle' ? ' (letzte Monate)' : ' insgesamt'}</span>
+      <div class="row" style="gap:8px">
+        <button type="button" class="btn small" onClick=${() => setEdit(blankSession())}><${Icon} name="plus" size=${16} />Eintragen</button>
+        <button type="button" class="btn small ghost" aria-pressed=${pickMode ? 'true' : 'false'}
+          onClick=${() => { setPickMode(!pickMode); setPicked([]); }}>${pickMode ? 'Fertig' : 'Auswählen'}</button>
+      </div>
     </div>
+
+    ${stats.length > 1 ? html`<div class="filterrow" role="group" aria-label="Nach Sportart filtern">
+      <button type="button" class=${`chip${filter === 'alle' ? ' on' : ''}`} aria-pressed=${filter === 'alle' ? 'true' : 'false'}
+        onClick=${() => setFilter('alle')}>Alle</button>
+      ${stats.map((s) => html`<button type="button" key=${s.id} class=${`chip${filter === s.id ? ' on' : ''}`}
+        aria-pressed=${filter === s.id ? 'true' : 'false'} onClick=${() => setFilter(s.id)}>${s.label} <span class="tnum muted">${s.n}</span></button>`)}
+    </div>` : null}
+
+    ${dieser ? html`<section class="sportsum" aria-label=${`Durchschnitt ${dieser.label}`}>
+      <div class="row between">
+        <b>${dieser.label}</b>
+        <span class="tiny muted tnum">${dieser.n} ${dieser.n === 1 ? 'Einheit' : 'Einheiten'} · ${dieser.erste.slice(0, 7)} bis ${dieser.letzte.slice(0, 7)}</span>
+      </div>
+      <div class="kpis tnum">
+        <div><span class="k">Ø Dauer</span><b>${hours(dieser.dauerØ)}</b></div>
+        ${isNum(dieser.kmØ) ? html`<div><span class="k">Ø Strecke</span><b>${num(dieser.kmØ, 2)} km</b></div>` : null}
+        ${dieser.tempo ? html`<div><span class="k">Ø Tempo</span><b>${dieser.tempo}</b></div>` : null}
+        ${isNum(dieser.hrØ) ? html`<div><span class="k">Ø Puls</span><b>${num(dieser.hrØ)} bpm</b></div>` : null}
+        ${isNum(dieser.kcalØ) ? html`<div><span class="k">Ø Energie</span><b>${num(dieser.kcalØ)} kcal</b></div>` : null}
+        <div><span class="k">Gesamt</span><b>${hours(dieser.min)}${dieser.km > 0 ? ` · ${num(dieser.km, 1)} km` : ''}</b></div>
+      </div>
+      <button type="button" class="btn small ghost" aria-expanded=${zeigeStats ? 'true' : 'false'}
+        onClick=${() => setZeigeStats(!zeigeStats)}>${zeigeStats ? 'Verlauf ausblenden' : 'Verlauf über die Monate'}</button>
+      ${zeigeStats ? html`<div class="stack-s">
+        <${TrendBars} reihe=${trend} feld="dauerØ" label="Dauer je Einheit" einheit="min" />
+        <${TrendBars} reihe=${trend} feld="kmØ" label="Strecke je Einheit" einheit="km" digits=${2} />
+        <${TrendBars} reihe=${trend} feld="hrØ" label="Puls im Schnitt" einheit="bpm" />
+        <${TrendBars} reihe=${trend} feld="min" label="Minuten im Monat" einheit="min" />
+        ${trend.length < 2 ? html`<p class="tiny muted">Für einen Verlauf braucht es Einheiten aus mindestens zwei Monaten.</p>` : null}
+      </div>` : null}
+    </section>` : null}
     ${pickMode ? html`<div class="banner" style="margin-bottom:10px">
       <${Icon} name="info" size=${18} />
       <div class="grow stack-s">
@@ -294,10 +443,10 @@ function WorkoutFeed({ list, onOpen, kopf, Card }) {
       </div>
     </div>` : null}
     <div class="feed">
-      ${list.map((w) => html`<${FeedItem} key=${w.key} w=${w} onOpen=${onOpen} onEdit=${pickMode ? null : setEdit}
+      ${gefiltert.map((w) => html`<${FeedItem} key=${w.key} w=${w} onOpen=${onOpen} onEdit=${pickMode ? null : setEdit}
         pick=${pickMode ? toggle : null} picked=${picked.some((x) => x.key === w.key)} />`)}
     </div>
-    ${!list.length ? html`<p class="small muted">Noch keine Einheiten. Gemessene kommen aus Apple Health, Zepp oder Strava; eigene trägst du im Logbuch ein.</p>` : null}
+    ${!gefiltert.length ? html`<p class="small muted">Noch keine Einheiten. Gemessene kommen aus Apple Health, Zepp oder Strava; eigene trägst du hier mit „Eintragen“ ein – auch für einen vergangenen Tag.</p>` : null}
     <p class="tiny muted" style="margin-top:10px">Gemessenes und selbst Eingetragenes zusammen. Änderungen lassen die Messwerte unberührt und lassen sich zurücknehmen. Bilder bleiben auf diesem Gerät.</p>
     ${edit ? html`<${SessionEdit} item=${edit} onClose=${() => setEdit(null)} />` : null}
   <//>`;

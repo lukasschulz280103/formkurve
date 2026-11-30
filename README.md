@@ -2,12 +2,72 @@
 
 Persönliche Tagesform, Recovery, Schlaf und Strain aus den Daten deines Amazfit Helio Strap, dazu ein kurzer Morgen- und Abendcheck, ein Logbuch für Wasser, Koffein, Glück, Sport, Arbeitszeit und Tagebuch und eine Analyse, welche Gewohnheiten und Umweltfaktoren deine Werte bewegen. Eine Web-App: Jedes Konto besteht aus Name und PIN und liegt verschlüsselt auf dem Gerät. Wer will, verbindet es mit einem Online-Konto (E-Mail und Passwort) und nutzt es auf mehreren Geräten gleichzeitig; die Daten werden vorher auf dem Gerät verschlüsselt. Freunde nutzen denselben Link und legen ihr eigenes Konto an.
 
-Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.13.1.
+Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.17.0.
 
 ## Auf GitHub Pages bringen (kostenlos)
 
 GitHub Pages braucht die Datei `index.html` ganz oben im Repository. Liegt sie eine Ebene tiefer, zum Beispiel in einem Ordner `formkurve`, zeigt GitHub „404 File not found“.
 
+### Zwei ZIP-Dateien – welche wofür
+
+| Datei | Dateien | Wofür |
+| --- | --- | --- |
+| `formkurve-pages-0.17.0.zip` | **11** | **Zum Hochladen auf GitHub.** Dieselbe App, der Code ist in `app.js` gebündelt. |
+| `formkurve-0.17.0.zip` | 109 | Der Quelltext in einzelnen Dateien: Sicherung, Nachlesen, Weiterarbeiten. Nicht nötig für den Betrieb. |
+
+GitHub lässt im Browser nur **100 Dateien auf einmal** hochladen – die vollständige Fassung hat mehr. Darum gibt es die gebündelte: elf Dateien, ein Zug, ein Commit.
+
+### Erstes Hochladen (Windows)
+
+1. Auf github.com ein kostenloses Konto anlegen und ein neues Repository erstellen, Name zum Beispiel `formkurve`, Sichtbarkeit **Public** (GitHub Pages ist nur für öffentliche Repositories kostenlos; der Code enthält keine persönlichen Daten).
+2. `formkurve-pages-0.17.0.zip` herunterladen, Rechtsklick → **Alle extrahieren** → **Extrahieren**. Es öffnet sich ein Ordner mit `index.html`, `app.js`, `sw.js`, `manifest.webmanifest` und den Ordnern `css` und `icons`.
+3. Im Repository auf **Add file → Upload files** klicken.
+4. Im geöffneten Ordner **alles markieren** (Strg + A) und in das Upload-Feld ziehen. Nicht den Ordner selbst ziehen und nicht die ZIP-Datei.
+5. Warten, bis alle Dateien aufgelistet sind, dann unten **Commit changes**.
+6. Prüfen: In der Dateiliste des Repositorys steht `index.html` direkt neben `app.js`, `css` und `icons`.
+7. **Settings → Pages**: Source „Deploy from a branch“, Branch `main`, Ordner `/ (root)`, **Save**. Nach ein bis zwei Minuten erscheint oben „Your site is live at …“ mit **Visit site**. Diese Adresse in **Safari** auf dem iPhone öffnen, Teilen-Symbol → **Zum Home-Bildschirm**.
+8. Den Link an Freunde schicken; sie machen Schritt 7 auf ihrem iPhone.
+
+Die Datei `.nojekyll` ist unsichtbar eingestellt, wird aber mitgeliefert und mitgeladen. Fehlt sie, funktioniert die App trotzdem; sie verhindert nur, dass GitHub die Dateien durch einen Seitengenerator schickt. In Windows: Explorer → **Ansicht → Anzeigen → Ausgeblendete Elemente**.
+
+### Wenn der Commit fehlschlägt
+
+- **„Yowza, that's a lot of files“ oder nichts passiert**: mehr als 100 Dateien auf einmal. Die gebündelte ZIP nehmen (11 Dateien).
+- **Commit bricht ab, nachdem einzelne Dateien hochgeladen wurden**: GitHub verträgt viele kleine Dateien im Browser schlecht. Auch hier hilft die gebündelte Fassung – in einem Zug, ein Commit.
+- **Mehrere Uploads hintereinander**: Jeder Upload ist ein eigener Commit. Das ist erlaubt, aber zwischen zwei Commits kann die Seite kurz kaputt sein, weil `index.html` schon neu und `app.js` noch alt ist. Mit elf Dateien entfällt das.
+- **Reste der alten Fassung**: Der Ordner `js` und die Ordner `test`, `tools`, `design` aus früheren Uploads dürfen liegen bleiben, die App lädt sie nicht mehr. Wer aufräumen mag: Ordner öffnen, oben rechts **…** → **Delete directory** → **Commit changes**. Erst nach dem erfolgreichen Upload der neuen Dateien.
+
+### Wenn GitHub „404 File not found“ zeigt
+
+- Im Repository liegt ein Ordner `formkurve` und darin erst `index.html`: Ordner öffnen, oben rechts **…** → **Delete directory** → **Commit changes**. Danach die Dateien wie oben hochladen.
+- Im Repository liegt `formkurve.zip`: Datei öffnen, **…** → **Delete file** → **Commit changes**. GitHub entpackt ZIP-Dateien nicht; also wie oben entpacken und den Inhalt hochladen.
+- Unter Settings → Pages ist ein anderer Ordner als `/ (root)` gewählt, etwa `/docs`: auf `/ (root)` stellen.
+- Die Adresse von Hand eingetippt: besser über **Visit site** öffnen; Groß- und Kleinschreibung im Pfad zählt.
+
+### Neue Version einspielen
+
+Bei einem kleinen Update ändert sich meist **nur `app.js`**: der ganze Programmcode steckt dort, und `sw.js`, `index.html`, `css/app.css` und die Symbole bleiben, wie sie sind. Dann genügt diese eine Datei.
+
+| Was sich geändert hat | Was hochzuladen ist |
+| --- | --- |
+| Programmlogik, Texte, Berechnungen – der Normalfall | `app.js` |
+| Aussehen (Farben, Abstände, neue Klassen) | `app.js` und `css/app.css` |
+| Offline-Verhalten, Dateiliste des Service Workers | dazu `sw.js` |
+| Titel, Symbole, Startbild, Manifest | dazu `index.html`, `manifest.webmanifest`, `icons/` |
+
+Die Build-Ausgabe nennt es beim Namen („geändert gegenüber dem letzten Build: app.js"), und `formkurve-update-<version>.zip` enthält genau diese Dateien.
+
+**Eine Datei ersetzen:** im Repository auf `app.js` klicken → Stift (**Edit**) nur zum Ansehen; besser **Add file → Upload files** und die neue `app.js` hineinziehen, **Commit changes**. Gleicher Name heißt ersetzen.
+
+Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.17.0 aktualisiert".
+
+**Vollständig einspielen** (bei größeren Updates oder wenn etwas nicht stimmt):
+
+1. `formkurve-pages-<version>.zip` entpacken, im Repository **Add file → Upload files**, die elf Dateien hineinziehen, **Commit changes**.
+2. Dateien mit gleichem Namen werden ersetzt. Nichts vorher löschen, nichts deaktivieren. Die eigene Datei `sync-config.js` (Online-Konten) ist in keiner ZIP und bleibt deshalb erhalten.
+3. Nach ein bis zwei Minuten lädt das iPhone beim nächsten Öffnen die neue Version. Die Nummer steht unter **Profil → Über Formkurve**. Das Symbol auf dem Home-Bildschirm bleibt, wie es ist.
+
+Deine Daten liegen im Browser auf dem iPhone, nicht im Repository: ein Update ersetzt nur die App-Dateien.
 
 ## Deine Daten bei Updates
 
@@ -29,6 +89,24 @@ Was trotzdem Daten kosten kann:
 - das Repository umbenennen oder einen neuen GitHub-Benutzernamen wählen (andere Adresse, also eine neue, leere App),
 - ohne Backup das Gerät wechseln.
 
+## Sicherung: alles in einer Datei
+
+**Profil → Backup → Sicherung exportieren** schreibt eine ZIP-Datei mit dem vollständigen Bestand. Damit lässt sich die App auf einem anderen Gerät – etwa am PC – genau so weiterführen.
+
+| Im ZIP | Was drinsteht |
+| --- | --- |
+| `daten.json` | Einstellungen samt gelernter Sporterkennung, Check-in-Antworten, Logbuch mit Tagebuch, deine Änderungen an Trainings (Sportart, Dauer, Notiz, Ort, Zusammenlegungen), Umweltdaten, Trainings und – wenn der Schalter an ist – alle Messwerte |
+| `fotos/<nummer>.jpg` | die Bilder zu Trainings; im Logbuch stehen nur ihre Nummern |
+| `LIESMICH.txt` | eine kurze Erklärung für den, der die Datei in zwei Jahren öffnet |
+
+Zwei Schalter: **Messwerte einschließen** (Puls, HRV, Schlaf, Schritte – macht die Datei größer, erspart am anderen Gerät aber den Neu-Import aus Apple Health) und **Bilder einschließen**.
+
+**Nicht enthalten:** PIN, Wiederherstellungscode, Zugangsdaten des Online-Kontos und der Sync-Zustand des Geräts. Eine Sicherung kann also kein Gerät für ein anderes ausgeben – sie enthält nur deine Daten.
+
+**Laden:** **Sicherung laden** liest die ZIP-Datei (und weiterhin alte `.json`-Backups), zeigt erst, was drinsteht – Tage, Trainings, Bilder, Messwerte, Erstellungsdatum – und fragt nach. Danach wird **zusammengeführt**, nicht überschrieben: vorhandene Tage behalten neuere Einträge, Gelöschtes bleibt gelöscht, Messwerte werden vereinigt. Dieselbe Datei zweimal zu laden ändert nichts.
+
+Die Datei ist **nicht verschlüsselt**, weil sie ohne die App lesbar sein soll. Sie enthält Gesundheitsdaten – also so aufbewahren wie ein Tagebuch.
+
 ## Auf mehreren Geräten (Online-Konto)
 
 Mit einem Online-Konto nutzt du dieselben Daten auf iPhone, iPad und Mac, auch gleichzeitig. Die Geräte gleichen beim Öffnen, jede Minute während die App offen ist und ein paar Sekunden nach jeder Eingabe ab.
@@ -39,11 +117,13 @@ Mit einem Online-Konto nutzt du dieselben Daten auf iPhone, iPad und Mac, auch g
 2. Weiteres Gerät: auf der Startseite **Mit Online-Konto anmelden**, E-Mail und Passwort, dann einmal den **Wiederherstellungscode**, dann eine PIN für dieses Gerät. Die App lädt alle Daten herunter.
 3. Passwort vergessen: auf der Anmeldeseite **Passwort vergessen?**. Es kommt eine E-Mail mit einem Link zum Zurücksetzen. Die Daten bleiben, weil nicht das Passwort sie verschlüsselt. Andere Geräte fragen danach einmal nach dem neuen Passwort.
 
-**Was der Server sieht:** Jeder Eintrag (Messwert-Paket eines Tages, Workout, Check-in-Tag, Logbuch-Tag samt Tagebuch, Einstellungen) wird auf dem Gerät komprimiert und mit dem Datenschlüssel des Kontos (AES-GCM, 256 Bit) verschlüsselt. Auch die Namen der Einträge sind verschlüsselt (HMAC), sodass weder Datum noch Messart lesbar sind. Den Datenschlüssel kennt der Server nur verpackt mit deinem Wiederherstellungscode, den er nie erfährt. Firebase sieht also: deine E-Mail, Zeitpunkte, eine zufällige Gerätekennung (damit ein Gerät seine eigenen Einträge erkennt) und unlesbare Blöcke. Deine PIN und der Wiederherstellungscode verlassen das Gerät nie. Umweltdaten lädt jedes Gerät selbst.
+**Was abgeglichen wird:** alles, was die App hat – Messwerte aller Tage, Trainings mit deinen Änderungen, Check-in-Antworten, Logbuch samt Tagebuch, Einstellungen, dazu seit 0.14 die **Umweltdaten** und die **Bilder** zu Trainings. Am PC steht danach derselbe Bestand wie auf dem iPhone, auch rückwirkend. Unter **Profil → Konto → Was abgeglichen wird** lassen sich Bilder und Umweltdaten zurückhalten; sie bleiben dann auf dem Gerät (und in der Sicherung). Jedes Bild geht einmal hoch und liegt danach auf allen Geräten.
+
+**Was der Server sieht:** Jeder Eintrag (Messwert-Paket eines Tages, Workout, Check-in-Tag, Logbuch-Tag samt Tagebuch, Umwelttag, Bild, Einstellungen) wird auf dem Gerät komprimiert und mit dem Datenschlüssel des Kontos (AES-GCM, 256 Bit) verschlüsselt. Auch die Namen der Einträge sind verschlüsselt (HMAC), sodass weder Datum noch Messart lesbar sind. Den Datenschlüssel kennt der Server nur verpackt mit deinem Wiederherstellungscode, den er nie erfährt. Firebase sieht also: deine E-Mail, Zeitpunkte, eine zufällige Gerätekennung (damit ein Gerät seine eigenen Einträge erkennt) und unlesbare Blöcke. Deine PIN und der Wiederherstellungscode verlassen das Gerät nie. Auch Bilder liegen nur verschlüsselt dort; ihr Typ und ihre Bytes stecken im verschlüsselten Block.
 
 **Gleichzeitige Änderungen:** Messwerte zweier Geräte werden vereinigt. Beim Check-in gilt je Zeitpunkt (Morgen, Abend) das zuletzt gespeicherte Gerät. Im Logbuch bleiben die Einträge beider Geräte erhalten (Glas hier, Kaffee dort), Gelöschtes bleibt gelöscht; bei Glück, Arbeitszeit und Tagebuchtext gilt die letzte Änderung. Bei Einstellungen gilt die letzte Änderung.
 
-Nach dem Update auf 0.5 holt jedes verbundene Gerät einmal alle Einträge neu, damit Logbuch-Tage ankommen, die eine ältere Version übersprungen hat. Das dauert beim ersten Öffnen etwas länger und verbraucht einmalig Lesevorgänge; doppelt wird dabei nichts.
+Nach dem Update auf 0.14 schickt jedes verbundene Gerät einmal seine Umweltdaten und Bilder nach und holt alle Einträge neu. Nach dem Update auf 0.5 holt jedes verbundene Gerät einmal alle Einträge neu, damit Logbuch-Tage ankommen, die eine ältere Version übersprungen hat. Das dauert beim ersten Öffnen etwas länger und verbraucht einmalig Lesevorgänge; doppelt wird dabei nichts.
 
 ### Einrichten (einmalig, etwa 15 Minuten, kostenlos)
 
@@ -111,6 +191,15 @@ Unten stehen vier Reiter: **Heute**, **Logbuch**, **Verlauf** und **Profil**.
 - **Täglicher Import ohne Umweg:** Fehlt auf „Heute“ die letzte Nacht oder sind die Daten älter als 20 Stunden, steht oben ein Hinweis mit **Einfügen und importieren**.
 - **Tag oder Monat:** Über dem Titel auf „Heute“ steht ein Umschalter. Siehe den nächsten Abschnitt.
 
+## Rundgang
+
+Beim ersten Öffnen führt ein Rundgang in achtzehn Schritten durch die App: Tagesform und die drei Ringe, die Nachtwerte und ihr Verlauf, Belastung, Trainings, Hinweise, Tag- und Monatsansicht, der Check-in, Logbuch, Verlauf, Einsichten, Datenimport, Sicherung, Online-Konto und Einstellungen. Jeder Schritt rahmt die Stelle ein, um die es geht, und springt dafür selbst in den richtigen Reiter.
+
+- **Abbrechen** jederzeit über das Kreuz, „Überspringen“ oder Escape. Pfeiltasten blättern.
+- **Neu starten** unter **Profil → Einstellungen → Rundgang starten**.
+- Fehlt eine Stelle – weil eine Karte ausgeblendet ist oder an diesem Tag keine Daten hat –, sagt der Schritt das und zeigt nicht ins Leere.
+- Dass du ihn gesehen hast, merkt sich die App in den Einstellungen (`tourSeen`), also auch auf dem zweiten Gerät.
+
 ## Farben und Karten
 
 **Profil → Einstellungen → Farben:** zwei Varianten, unabhängig von hell und dunkel.
@@ -142,6 +231,21 @@ Auf „Heute“ steht in jeder Karte nur das Nötigste: der Wert, der zählt, un
 | Tagesform im Schnitt | Durchschnitt und Unterschied zur Vorwoche | Diagramm, Tabelle, Wochen oder Monate |
 
 Der Zurück-Pfeil führt auf „Heute“; welche Karten überhaupt erscheinen, bleibt unter **Profil → Einstellungen → Karten auf „Heute“** einstellbar.
+
+### Kachelgrößen
+
+Jede Karte lässt sich dort auch in der Größe ändern – wie die Widgets auf dem Startbildschirm des iPhones. Das lohnt sich vor allem für Nebenwerte wie Luftqualität: Feinstaub braucht keine ganze Karte, eine Zahl reicht.
+
+| Größe | Maße | Inhalt |
+| --- | --- | --- |
+| **Klein** | halbe Breite, quadratisch (bei 390 px Bildschirm 172 × 172) | nur der wichtigste Wert mit Beschriftung |
+| **Mittel** | ganze Breite, gleiche Höhe wie klein (358 × 172) | derselbe Wert, daneben eine zweite Zeile |
+| **Groß** | ganze Breite, quadratisch (358 × 358) | die gewohnte Karte in fester quadratischer Form |
+| **Voll** | ganze Breite, Höhe nach Inhalt | die Karte wie bisher (Standard) |
+
+„Heute“ ist dafür ein Raster aus zwei Spalten. Zwei kleine Kacheln, die in der Liste aufeinanderfolgen, stehen nebeneinander; alles andere läuft über beide Spalten. Die Höhen rechnet CSS aus der Rasterbreite (`100cqw`), nicht aus der Fensterbreite – damit stimmen sie auch auf dem Tablet und im Querformat.
+
+Eine Kachel zeigt pro Karte genau einen Wert (`cardSummary` in `js/ui/tiles.js`): Recovery, Tagesform, HRV, Stressmittel, Schlafdauer, Strain, offene Abschnitte, letztes Training, und bei Umwelt den auffälligsten Wert – Feinstaub mit grüner oder gelber Zahl je nach WHO-Richtwert, sonst Pollen, sonst die Nachttemperatur. Der ganze Kasten ist ein Knopf und öffnet die volle Ansicht, es geht also nichts verloren. Gespeichert wird das in `display.cardSizes`, ohne Eintrag bleibt alles wie bisher.
 
 ## Der Monatskalender
 
@@ -244,6 +348,7 @@ Auf „Heute“ erscheint eine Karte, wenn sich deine Werte über mehrere Tage v
 | Blutsauerstoff nachts niedrig | Nächtlicher Median unter 90 % in mindestens 3 von 7 Nächten | Hausarzt oder Schlafmedizin, auch wegen Schlafapnoe |
 | Schlaf chronisch kurz | Unter 6 h in mindestens 4 von 7 Nächten, und das 3 Wochen hintereinander | Schlafhygiene, danach Hausarzt |
 | Stimmung dauerhaft niedrig | Glück 4 oder weniger an mindestens 10 von 14 Tagen | Hausarzt oder psychotherapeutische Sprechstunde, dazu die Telefonseelsorge |
+| Infektgefahr aus dem Lebensstil | Gefahrenzahl an 3 der letzten 4 Tage über 38 (siehe unten) | Schlaf zuerst, Training locker, Stressquelle entschärfen |
 
 **Die Regeln dahinter:**
 
@@ -254,6 +359,32 @@ Auf „Heute“ erscheint eine Karte, wenn sich deine Werte über mehrere Tage v
 - **Keine Diagnose.** Die Texte benennen Abweichungen und raten zur ärztlichen Abklärung. In der Karte steht fest, dass bei Brustschmerz, Atemnot oder Ohnmacht der Notruf 112 gilt.
 - **Nicht umgesetzt:** Herzrhythmusstörungen (braucht ein zertifiziertes EKG) und Fieber (braucht verlässliche Hauttemperatur).
 - In den Beispieldaten erscheinen keine Warnungen, damit erfundene Werte niemanden beunruhigen.
+
+## Krankheitstage: was Infekten vorausgeht
+
+Kranke Tage fallen aus der Baseline, damit ein Infekt die Normalwerte nicht verbiegt. Verloren sind sie damit nicht – sie sind die einzigen Tage, an denen sich prüfen lässt, welche Gewohnheiten bei **dir** einem Infekt vorausgingen (`js/analysis/illness.js`). Die Auswertung steht unter **Profil → Einsichten → Infekte und dein Lebensstil**.
+
+### Wie gerechnet wird
+
+1. Aus den Morgenchecks werden **Episoden** gebildet: aufeinanderfolgende Tage mit Krankheitsgefühl, ein Tag Lücke wird überbrückt (wer nichts eingetragen hat, war nicht gesund).
+2. Vor jedem Beginn liegt ein **Vorlauffenster** von 5 Tagen. Was dort an Schlaf, Last, Alkohol, Stress, Koffein, Tageslicht, Nikotin, Reisen und Wetter stand, ist der „Fall“.
+3. **Kontrollen** sind alle Fenster gleicher Länge, die mindestens 10 Tage von jeder Episode entfernt liegen – weder im Vorlauf noch in der Krankheit noch in der Erholung danach.
+4. Je Größe vergleicht ein **Permutationstest** die Mittelwerte, die **Benjamini-Hochberg-Korrektur** berücksichtigt die vielen Vergleiche gleichzeitig. Angezeigt wird erst ab **3 Episoden** und 8 Kontrollfenstern; darunter steht, was fehlt.
+
+Geprüft werden 20 Größen aus fünf Gruppen: Schlaf (Dauer, Schuld, Score, Nächte unter 6 h, verschobener Rhythmus), Messung (Erholung, HRV, Ruhepuls), Belastung (Strain, Belastungsspitze, Schritte), Gewohnheiten (Alkohol, Restkoffein, Wasser, Stress, Tageslicht, Nikotin), Ereignisse (Reise, Feier) und Umwelt (Nachttemperatur).
+
+### Die persönliche Gefahrenzahl
+
+Aus den letzten 5 Tagen entsteht eine Zahl von 0 bis 100 und daraus eine Lage: **ruhig** (unter 38), **erhöht**, **hoch** (ab 65).
+
+- **Mit genug eigenen Episoden** zählen nur die Größen, die bei dir auffällig *und* in der ungünstigen Richtung waren. Gewichtet wird nach dem **standardisierten** Unterschied, damit Stunden, Punkte und Milligramm vergleichbar sind; der Beitrag richtet sich danach, wie weit der heutige Wert in Richtung „wie damals“ liegt. Jeder Punkt nennt seine Herkunft: „Schlafdauer liegt bei 6,4 h – vor deinen Infekten im Mittel 6,5 h, sonst 7,4 h.“
+- **Ohne genug Episoden** rechnet die App mit **allgemeinem Wissen** – kurzer Schlaf, Schlafschuld, Dauerstress, Belastungsspitze, niedrige Erholung, Alkohol, Nikotin – und sagt ausdrücklich, dass es nicht die eigenen Zahlen sind. Die beiden am besten belegten Punkte: in Infektversuchen mit Rhinoviren erkrankten Kurzschläfer deutlich häufiger als Menschen mit über sieben Stunden ([Prather u. a. 2015](https://pubmed.ncbi.nlm.nih.gov/26118561/)), und anhaltender psychischer Stress erhöht die Infektwahrscheinlichkeit messbar ([Cohen u. a. 1991](https://pubmed.ncbi.nlm.nih.gov/1870641/)).
+
+Die **Meldung** kommt erst, wenn die Zahl an 3 der letzten 4 Tage über 38 liegt und auch heute – ein einzelner schlechter Tag ist kein Muster. Während einer laufenden Krankheit warnt die App nicht vor Krankheit. In den Beispieldaten (400 Tage, drei eingebaute Infekte) liegt die Zahl im Median bei 8, am Tag vor den Episoden bei 61 bis 100, und an 13 von 401 Tagen kommt eine Meldung.
+
+### Was das nicht ist
+
+Keine Ursache und keine Vorhersage. Mit drei oder fünf Episoden ist jede Zahl weich, und die Faktoren hängen zusammen: wer schlecht schläft, trinkt oft auch mehr. Deshalb steht an jedem Ergebnis, auf wie vielen Episoden es beruht, die App schreibt „ging voraus“ statt „verursacht“, und gegenläufige Funde („sah vorher eher besser aus“) werden mit angezeigt statt verschwiegen.
 
 ## Datenprüfung: was fehlt und was deshalb nicht geht
 
@@ -316,7 +447,39 @@ Zum Ballsport gehören Fußball, Basketball, Volleyball, Handball, Tennis, Tisch
 
 Jede Sportart hat Startwerte für Puls, Dauer, Schritte je Minute und Tageszeit. Trägst du eine Einheit ein, wandern die Werte dieser Art auf deine eigenen zu; nach etwa zehn Einträgen zählt fast nur noch, was du selbst eingetragen hast. So unterscheidet die App mit der Zeit dein Krafttraining von deinem Fußball, auch wenn der Puls ähnlich aussieht. Auch die vorgeschlagene Dauer mischt sich aus Messung (65 %) und deiner Gewohnheit (35 %).
 
-Das Gelernte liegt in den Einstellungen und gleicht sich mit deinen Geräten ab. **Profil → Einstellungen → Gelerntes zurücksetzen** zeigt, wie viele Arten die App aus wie vielen Einträgen kennt, und beginnt auf Wunsch von vorn.
+Das Gelernte liegt in den Einstellungen und gleicht sich mit deinen Geräten ab. **Profil → Einstellungen → Was die App gelernt hat** zeigt, wie viele Arten die App aus wie vielen Einträgen kennt, und beginnt auf Wunsch von vorn.
+
+### „Kein Sport“ ist auch eine Antwort
+
+Ein abgelehnter Abschnitt war bisher nur für diesen einen Zeitraum vergessen. Jetzt ist er ein **Gegenbeispiel**: gespeichert werden Puls, Dauer, Schritte je Minute und Tageszeit – ohne Datum –, und daraus lernt die App, wie Alltag bei dir aussieht.
+
+| Ähnlichkeit zu Abgelehntem | Was passiert |
+| --- | --- |
+| hoch (ab 0,78) | Die App fragt **nicht mehr**. Die Karte sagt am Fuß, wie viele Abschnitte sie deshalb übergangen hat. |
+| mittel (ab 0,5) | Sie fragt, sagt aber dazu: „Sieht aus wie Abschnitte, die du schon abgelehnt hast.“ |
+| niedrig | normale Frage |
+
+Verglichen wird mit dem nächsten Nachbarn unter den Gegenbeispielen, normiert auf die Streuung je Merkmal. Das Vertrauen wächst mit der **Zahl der Ablehnungen** (ab vier zählt es voll), nicht mit der Zahl der Muster – dreimal denselben Weg abzulehnen ist ein klares Nein. Fast gleiche Muster werden zusammengefasst, damit nicht ein Pendelweg alles überstimmt; höchstens 40 Muster bleiben gespeichert.
+
+So verschwinden mit der Zeit die Fragen nach dem Treppenhaus, dem Pendeln und der Aufregung im Meeting – ohne dass die Erkennung unempfindlich wird: ein echtes Training sieht anders aus und wird weiter gefragt. **Profil → Einstellungen → Abgelehnte Muster verwerfen** macht es rückgängig, falls die App hartnäckig das Falsche verschweigt.
+
+### Gemeinsam besser erkennen (freiwillig, anonym)
+
+Die Startwerte je Sportart stehen im Code – Lehrbuchzahlen. Wer möchte, gibt eine **anonyme Zusammenfassung** seines Lernstands ab; daraus entsteht ein Durchschnittsmodell, das allen bessere Startwerte gibt. Der Schalter steht unter **Profil → Einstellungen → Gemeinsam besser erkennen** und ist **aus**, bis du ausdrücklich zustimmst; vorher zeigt die App genau, was abgehen würde.
+
+| Regel | Wert |
+| --- | --- |
+| Eigene Einträge je Sportart, bevor sie abgegeben wird | mindestens 3 |
+| Rundung | Puls auf 5 bpm, Dauer auf 5 min, Schritte je Minute auf 5, Tageszeit auf halbe Stunden |
+| Zeitangabe | nur der Monat, kein Tag |
+| Beiträge, bevor eine Sportart zurückgespielt wird | mindestens 5 verschiedene |
+| Gegenbeispiele je Beitrag | höchstens 12, und nur ab 3 Mustern |
+| Private Arten (Intimität) | gehen nie mit |
+| Kennung | jede Abgabe bekommt eine neue Zufallsnummer, die vorherige wird gelöscht |
+
+Nicht dabei: Name, E-Mail, Gerät, einzelne Tage, Zeitstempel, Messwerte, Logbuch, Ort. Zusammengefasst wird je Sportart über den **Median** der Beiträge – ein Ausreißer verschiebt also nichts. Fremde Gegenbeispiele zählen nur zur Hälfte und nur, solange eigene fehlen: Alltag sieht bei jedem anders aus. Eigene Einträge wiegen immer schwerer als der Durchschnitt.
+
+Die Beiträge liegen in einer eigenen Sammlung `pool/beitraege` des Firebase-Projekts, getrennt von den Ende-zu-Ende verschlüsselten Nutzerdaten und ohne Personenbezug. Die vier zusätzlichen Regelzeilen stehen in den Firestore-Regeln unter **Profil → Konto**; wer die Sammlung nicht will, lässt sie weg – die App läuft ohne. **Beitrag zurückziehen** löscht die eigene Abgabe wieder.
 
 ### Was die Erkennung zusammenfasst
 
@@ -376,12 +539,51 @@ Alkohol, Koffein und Wasser wirken auf HRV, Puls und Schlaf – und stecken dami
 | Eintrag | Punkte |
 | --- | --- |
 | Alkohol am Abend davor | −3, je weiteres Getränk −1, höchstens −5 |
-| Letztes Koffein nach 17 Uhr | −2 |
-| Mehr als 400 mg Koffein | −1 |
-| Unter 60 % des Trinkziels | −2 |
+| Restkoffein beim Einschlafen | bis −2, gleitend ab 40 mg, voll ab 150 mg |
+| Mehr als 400 mg Koffein am Tag | −1 |
+| Unter 60 % des Trinkziels (nur an zu Ende notierten Tagen) | −2 |
 | Trinkziel erreicht | +1 |
 
+**Ein angefangener Tag ist eine Messlücke, kein Beleg.** Wer morgens ein Glas einträgt und danach vergisst, hat nicht zu wenig getrunken. Ein Trink-Tag zählt deshalb erst dann als erfasst, wenn **nach 18 Uhr noch etwas dazukam** (nach Mitternacht Eingetragenes gehört zum Vortag und ist spät genug). Bis dahin gibt es keinen Abzug, und der Tag fließt weder in die Einsichten noch in die Krankheitsanalyse ein – im Logbuch steht dann ein Hinweis darunter. Das Trinkziel zu erreichen gibt den Bonus trotzdem, denn dafür braucht es keinen Abendeintrag. Tage ganz ohne Eintrag waren schon vorher folgenlos (`waterMl: null`).
+
 Zusammen höchstens −6 und +1 auf die Tagesform. Die Gründe stehen auf „Heute“ unter **Was deine Werte bewegt**. Abschaltbar unter **Profil → Einstellungen → Logbuch zählt zur Tagesform**, alle Punkte änderbar unter **Modell und Gewichte**.
+
+### Koffein: wann, nicht nur wie viel
+
+Die Summe allein sagt wenig. 300 mg bis mittags sind etwas anderes als 150 mg um 19 Uhr. Deshalb rechnet die App mit dem **Restkoffein zum Einschlafen**: jede Dosis baut sich mit ihrer Halbwertszeit ab (5 h, einstellbar 3–7), und was beim Einschlafen noch im Körper ist, wird aufsummiert.
+
+```
+Rest(t) = Σ mg_i · 2^(−(t − t_i) / Halbwertszeit)
+```
+
+Das ersetzt die starre Regel „nach 17 Uhr ist spät“ (`js/model/caffeine.js`). Wer um 2 Uhr ins Bett geht, hat um 17 Uhr neun Stunden Abstand; wer um 21 Uhr schläft, nur vier. Dieselbe Tasse, ganz andere Wirkung – und nur der Abstand zum Einschlafen kennt den Unterschied. Zwei Beispiele aus den Tests:
+
+| Koffein | Einschlafen | Rest | Folge |
+| --- | --- | --- | --- |
+| 2 × 90 mg um 7 und 9 Uhr | 23:30 | 21 mg | kostet nichts |
+| 2 × 90 mg um 18 und 20 Uhr | 23:30 | 97 mg | Abzug, mit Begründung |
+| 160 mg um 17 Uhr | 21:30 | 86 mg | Abzug |
+| 160 mg um 17 Uhr | 2:00 | 46 mg | kaum noch |
+
+Fehlt die Einschlafzeit (etwa für den heutigen Abend, der noch nicht gelaufen ist), greift weiter die Stundenregel. Im Logbuch zeigt die Koffeinkarte darum eine Vorschau: **„Bei deiner üblichen Einschlafzeit wären noch etwa 25 mg im Körper“** – vor der Entscheidung, nicht danach.
+
+Mitgemessen, aber **nicht bewertet**: der Abstand zwischen Aufwachen und dem **ersten** Schluck. Er steht in der Koffeinkarte und wird in den Einsichten geprüft („Erster Kaffee in der ersten halben Stunde“), bekommt aber keine Punkte – dafür gibt die Forschung keinen belastbaren Effekt her. Neu in den Einsichten sind außerdem „Viel Restkoffein beim Einschlafen (ab 75 mg)“ und „Letztes Koffein unter 4 h vor dem Einschlafen“.
+
+### Wann der Check ausgefüllt wurde
+
+Dieselbe Frage, zwei Antworten – je nachdem, wann sie fällt. Der Morgencheck fragt nach Gefühl, Energie und Muskelkater; diese Antworten messen etwas anderes, wenn sie fünf Stunden nach dem Aufwachen fallen. Also geht das **Gefühl mit einem Gewicht** in die Erholung ein, statt entweder voll zu zählen oder zu fehlen (`js/survey/timing.js`):
+
+| Morgencheck | Gewicht | Warum |
+| --- | --- | --- |
+| unter 15 min nach dem Aufwachen | 80 % | Schlafträgheit: sie dauert 15 bis 60 Minuten und verschwindet von selbst |
+| 15 min bis 3 h | 100 % | das brauchbarste Urteil über die Nacht |
+| 3 bis 8 h | gleitend 100 → 40 % | beschreibt zunehmend den Tag statt die Nacht |
+| über 8 h | 40 % | |
+| an einem anderen Tag nachgetragen | 30 % | Erinnerung, nicht Messung |
+
+Die **Messwerte bleiben unberührt** – HRV, Puls und Schlaf zählen immer gleich. Nur der subjektive Anteil schrumpft, und die Karte **Was deine Werte bewegt** sagt, warum: „Morgencheck erst 5,3 h nach dem Aufwachen – dann beschreibt das Gefühl schon den halben Tag und zählt für die Erholung weniger (72 %).“ Hinter „Gefühl“ steht das Gewicht. Abschaltbar unter **Modell → Recovery** (`timing.on`), Grenzen dort einstellbar.
+
+Beim Abendcheck zählt die andere Richtung: wer um 18 Uhr ausfüllt und um 1 Uhr ins Bett geht, hat sieben Stunden nicht erfasst. Die App sagt das („Abendcheck 7,0 h vor dem Einschlafen – Alkohol, Koffein oder Bildschirmzeit danach stehen nicht in den Antworten“) und verlässt sich für diese Dinge auf das **Logbuch mit seinen echten Uhrzeiten**. Wurde der Abendcheck erst nach dem Einschlafen ausgefüllt, heißt es offen: Rückblick.
 
 ### Störfaktoren an den Nachtwerten
 
@@ -399,6 +601,86 @@ Dieselbe Liste benutzt die Infektwarnung: Gibt es eine Erklärung und kein Krank
 ### Gewicht über die Zeit
 
 **Profil → Körperdaten → Gewicht** nimmt einzelne Messungen mit Datum entgegen, statt einen festen Wert zu überschreiben. Jede Eingabe wird wie ein Messwert aus Apple Health gespeichert, gleicht sich also mit anderen Geräten ab und erscheint in der Datenprüfung. Darunter stehen der Verlauf der letzten 90 Tage, die letzte Messung und die Veränderung gegenüber den 30 Tagen davor; im Reiter **Verlauf** gibt es dieselbe Kurve über den gewählten Zeitraum. Eine Waage, die an Health schreibt, füllt den Verlauf von selbst. Zwischen zwei Messungen gilt die letzte, längstens 21 Tage.
+
+## Last und Strain: auch ein Tag ohne Training kostet
+
+Bis 0.17 zählte für die Tageslast nur, was in einer **Pulszone** lag. Zone 1 beginnt nach Karvonen bei der Hälfte der Herzfrequenzreserve – bei Ruhepuls 45 und Maximalpuls 190 also erst bei **117 bpm**. Ein Reisetag mit acht Stunden zwischen 90 und 110 bpm ergab damit exakt null. Das war falsch: anstrengend ist auch, was keine Zone erreicht.
+
+Jetzt zählt jeder Schlag über einer Ruheschwelle, exponentiell gewichtet (Banister-TRIMP):
+
+```
+x        = (Puls − Ruhepuls) / (Maximalpuls − Ruhepuls)
+über     = max(0, x − 0,18)
+Last/min = über · e^(b · über)        b = 1,92 (m) / 1,67 (w)
+```
+
+Die Schwelle von 0,18 ist ruhiges Sitzen; darunter ist Alltag keine Belastung. Mit Ruhepuls 45 und Maximalpuls 190:
+
+| Puls | was das ist | Last je Minute | eine Stunde davon |
+| --- | --- | --- | --- |
+| 75 | sitzen | 0,03 | 2 |
+| 100 | unterwegs, Treppen, Hetze | 0,29 | 17 |
+| 130 | zügig, leichtes Training | 0,86 | 51 |
+| 150 | laufen | 1,53 | 92 |
+
+Aus der Tagessumme wird der Strain wie bisher: `100 · (1 − e^(−Last/250))`. An echten Daten der letzten zehn Tage:
+
+| Tag | alt (Zonen) | neu |
+| --- | --- | --- |
+| ruhiger Bürotag | 0,0 | 16–22 |
+| viel unterwegs | 0,0 | 35 |
+| aktiv, 8–12k Schritte | 0,0–1,3 | 42–62 |
+| Training | 27,3 | 58–74 |
+
+Die Schwellen in den Einstellungen (`regularStrain: 30`, `strainNeedFrom: 40`) bleiben damit gültig, und kein Tag ohne Training rutscht fälschlich in den Trainingsbereich.
+
+Dazu:
+
+- **Zonenminuten bleiben.** Für eine einzelne Einheit sind Grundlage, Schwelle und maximal die richtige Sprache; für den ganzen Tag sind sie es nicht.
+- **Lücken zählen nicht.** Ein Messwert gilt bis zum nächsten, höchstens 10 Minuten. Ein Band, das zwei Stunden nichts liefert, erzeugt keine Last.
+- **Ohne Puls wird geschätzt** – aber nur für die Zeiträume ohne Puls, mit 3 Last je 1000 Schritte, und getrennt ausgewiesen (`d.loadHr` gemessen, `d.loadSteps` gerechnet).
+- **Als Stress markierte Einheiten** werden mit ihrer eigenen Last wieder abgezogen (`d.loadAbzug`).
+
+## Das Stresslevel
+
+Ein erhöhter Puls ist nur dann Anspannung, wenn er **nicht** vom Gehen kommt. Deshalb rechnet die App je Fünf-Minuten-Fenster:
+
+1. **Puls über der Tagesruhe.** Bezug ist nicht der nächtliche Ruhepuls, sondern das 10. Perzentil der ruhigen Fenster **dieses Tages** (bis 2 Schritte je Minute). 60 bpm im Sitzen sind bei dem einen Anspannung, bei dem anderen Normalzustand.
+2. **Bewegung zieht ab.** Schritte im selben Fenster erklären den Puls; ab etwa 60 Schritten je Minute bleibt nichts übrig. Dazu kommen die **bekannten Trainings**: ein Fenster innerhalb einer Einheit steht auf 0, denn Rudern und Radfahren machen kaum Schritte, und ein Puls von 155 beim Training ist Belastung, nicht Anspannung. Solche Fenster zählen auch nicht bei der Tagesruhe mit.
+3. **HRV, wenn vorhanden.** Liegt sie im Fenster unter deinem nächtlichen Normalwert (z ≤ −1,5 voll), kommt das obendrauf. Viele Bänder messen tagsüber kaum HRV; fehlt sie, trägt der Puls die ganze Skala, statt dass geraten wird.
+
+Heraus kommt 0 bis 100 und daraus vier Stufen: **ruhig** (unter 20), **leicht** (20), **erhöht** (40), **hoch** (ab 66). Die Skala ist an deinen echten Daten geeicht: ohne Bewegung geht der Puls selten über ein gutes Viertel der Reserve, deshalb gilt ein Anteil von 0,55 als voll. Das ergibt über alle Tage hinweg 43 % ruhig, 36 % leicht, 18 % erhöht, 3 % hoch – eine Skala, die oben und unten noch etwas zu sagen hat. Schlafzeiten bleiben außen vor.
+
+Das ist **keine** Messung von Cortisol oder Psyche, sondern eine Beschreibung des autonomen Zustands: Puls hoch ohne Bewegung, HRV niedrig.
+
+## HRV: was wirklich ankommt
+
+Zepp misst die HRV die ganze Nacht, schreibt aber nur wenige Werte an Apple Health. In einem echten Export über elf Tage:
+
+| Messgröße | Werte im Export |
+| --- | --- |
+| Puls | 42 077 |
+| Atemfrequenz | 4 715 |
+| Blutsauerstoff | 922 |
+| **HRV** | **30** (2 bis 5 je Nacht, etwa alle zwei Stunden) |
+
+Die Werte selbst kommen korrekt an: Typ `HeartRateVariabilitySDNN`, Einheit ms, verworfen wird nur, was außerhalb von 5–300 ms liegt. Dass die Zepp-App höhere Zahlen zeigt, hat zwei Gründe:
+
+1. **Die App mittelt über eine viel dichtere Messreihe**, die Apple Health nie zu sehen bekommt. Die zwei bis fünf übertragenen Stichproben einer Nacht streuen stark – in einer einzigen Nacht lagen 22 und 92 ms nebeneinander.
+2. **Der Tageswert ist ein geometrisches Mittel** über die Nachtmessungen, nicht der Höchstwert. Zepp zeigt eher den Durchschnitt der ganzen Nacht, in der die hohen Tiefschlafwerte überwiegen.
+
+Deshalb zeigt die App jetzt nicht mehr nur eine Zahl: unter „Letzte Nacht“ steht der **HRV-Verlauf der letzten zwölf Stunden** mit jeder einzelnen Messung als Punkt, dem eigenen Normalbereich als grünem Band und dem Schlaf grau hinterlegt – dazu Anzahl, Median und Spanne. Sind es weniger als acht Messungen, sagt die App das auch. Das Fenster endet bei der letzten Messung, nicht bei der Uhrzeit, damit es tagsüber nicht leer ist. Dieselbe Größe gibt es im Tagesverlauf als eigene Kurve. Dicht wird die Reihe erst über die direkte Bluetooth-Verbindung.
+
+## Tagesverlauf: alle Werte über den Tag
+
+Die Karte **Stress & Tagesverlauf** auf „Heute“ zeigt Mittelwert und Stufe des Stresslevels, die Spitze mit Uhrzeit, wie lange der Tag erhöht war und die Tagesruhe – darunter eine kompakte Kurve. Ein Tipp öffnet das Blatt mit dem ganzen Tag:
+
+- **Sechs Kurven zur Wahl:** Puls, Stresslevel, HRV, auflaufende Last, Last je Fenster, Schritte und Energie je Stunde. HRV erscheint als Punkte mit gestrichelter Verbindung, weil eine durchgezogene Linie bei zwei Messungen je Nacht eine Dichte vortäuschen würde, die es nicht gibt.
+- **Das Schlaffenster ist hinterlegt**, Trainings sind markiert, Lücken über 20 Minuten werden nicht überbrückt, sondern bleiben Lücken.
+- **Ein Stressband** über 24 Stunden zeigt auf einen Blick, wann der Tag ruhig und wann er angespannt war.
+- **Woher die Last kommt** steht darunter: gemessene Minuten, aus Schritten geschätzter Anteil, Abzug für Stress-Einheiten.
+- **Ablesen:** Mit der Maus über die Kurve fahren oder mit dem Finger darüberziehen zeigt eine senkrechte Linie, hebt den Punkt hervor und schreibt Wert und Uhrzeit darüber. Mit der Tastatur geht es über die Pfeiltasten Punkt für Punkt.
+- **Tag oder Woche:** Oben lässt sich auf eine Woche umschalten. Dann hängen sieben Tage aneinander, die Tagesgrenzen sind als feine Linien gezogen, unter jedem Abschnitt steht der Wochentag, und die Liste zeigt je Tag Mittelwert, Spitze und Zeit im erhöhten Bereich. Pfeile links und rechts blättern tage- oder wochenweise (mit Alt auch über die Tastatur).
 
 ## Täglicher Ablauf
 
@@ -432,6 +714,19 @@ Die ganze Ansicht der Karte – über den Knopf in der Ecke oder unten im Reiter
 | **Löschen** | Im Bearbeiten-Blatt. Gemessene Einheiten werden nur **ausgeblendet** – die Messung bleibt, „Auf Messung zurücksetzen“ holt sie zurück. |
 | **Als Stress markieren** | Schalter im Blatt oder „Auswählen → Als Stress“. Die Einheit bleibt mit Puls und Dauer sichtbar, ihr Anteil wird aber aus Last und Strain **herausgerechnet** (`d.stressTrimp` hält fest, wie viel). |
 | **Zusammenlegen** | „Auswählen“, zwei oder mehr Einheiten **eines Tages** ankreuzen, „Zusammenlegen“. Die Dauer reicht vom frühesten Beginn bis zum spätesten Ende, Strecken werden addiert. |
+| **Neu eintragen** | „Eintragen“ über dem Feed öffnet dasselbe Blatt leer. Es hat ein **Tagesfeld**: eine vergessene Einheit trägt man damit für jeden vergangenen Tag nach. Auch bei eigenen Einträgen lässt sich der Tag nachträglich ändern – die Einheit wandert dann mit allen Angaben und Bildern mit. |
+
+### Nach Sportart filtern
+
+Über dem Feed steht je Sportart ein Knopf mit der Anzahl. Ein Tipp zeigt nur diese Einheiten – und zwar **über die gesamte Zeit**, nicht nur die letzten Monate – mit einem Kasten darüber:
+
+| Wert | Wie er gerechnet wird |
+| --- | --- |
+| Ø Dauer, Ø Strecke, Ø Energie | Summe durch Anzahl der Einheiten |
+| Ø Tempo | aus **Gesamtstrecke und Gesamtzeit**, nicht als Mittel der Einzeltempos – sonst zählt eine 2-km-Runde so viel wie ein Halbmarathon |
+| Ø Puls | nach Dauer gewichtet, damit eine kurze harte Einheit den Schnitt nicht verzerrt |
+
+„Verlauf über die Monate“ zeigt darunter Dauer, Strecke, Puls und Monatsminuten als Balken je Monat. Die Achse beginnt nicht bei null, wenn alle Werte dicht beieinanderliegen – sonst wäre zwischen 57 und 60 Minuten nichts zu sehen –, und ihre Spanne steht unter den Balken. Als Stress markierte Einheiten bleiben in der ganzen Statistik außen vor.
 
 Änderungen fassen die Messdaten nie an. Sie liegen als kleines Feld im Logbuch-Tag (`wk:<Quelle>|<Startzeit>`, siehe `js/journal/sessions.js`) und gleichen sich darum wie jedes andere Logbuch-Feld zwischen Geräten ab – zuletzt gespeichert gewinnt. **Bilder bleiben auf dem Gerät**: sie liegen im Bereich `media` der lokalen Datenbank, werden beim Hinzufügen auf 1280 px verkleinert und nicht synchronisiert und nicht gesichert.
 
@@ -448,6 +743,76 @@ Eine direkte Verbindung zu Strava ist für diese App nicht möglich: Strava verl
 
 Die Art wird übersetzt (Run → Laufen, Ride → Radfahren, WeightTraining → Kraft und so weiter), Unbekanntes landet bei „Anderes“.
 
+## Geräte direkt über Bluetooth
+
+**Profil → Geräte** verbindet einen Pulssensor unmittelbar, ohne Umweg über Apple Health. Gelesen werden ausschließlich die **Standardprofile der Bluetooth SIG**:
+
+| Profil | UUID | Was kommt an |
+| --- | --- | --- |
+| Heart Rate | 0x180D / 0x2A37 | Puls, Sensorkontakt, Energie, **RR-Intervalle** |
+| Battery | 0x180F / 0x2A19 | Ladestand |
+| Pulse Oximeter | 0x1822 / 0x2A5F, 0x2A5E | Sauerstoffsättigung, Puls |
+| Health Thermometer | 0x1809 / 0x2A1C | Temperatur (°C und °F) |
+| Weight Scale | 0x181D / 0x2A9D | Gewicht (kg und lb) |
+| Running Speed and Cadence | 0x1814 / 0x2A53 | Tempo, Schrittfrequenz |
+
+Aus den RR-Intervallen rechnet die App **SDNN und RMSSD** – dieselbe HRV-Größe, die das Band nachts meldet (LOINC 80404-7). Unplausible Intervalle (unter 300 ms, über 2000 ms, Sprünge über 25 %) fliegen vorher heraus. Eine Aufnahme wird als Pulsreihe, HRV-Wert und auf Wunsch als Training gespeichert – also als dieselben Messwerte, die auch ein Import liefert. Zahlen nach IEEE 11073-20601 (SFLOAT, FLOAT) werden korrekt dekodiert.
+
+**Was damit geht und was nicht:**
+
+- **Pulsgurte und Sportgeräte** (Polar, Garmin, Wahoo, Coospo …) – vollständig.
+- **Amazfit Helio Strap**: in der Zepp-App die **Pulsübertragung** einschalten, dann ist das Band ein normaler Pulssensor und hier lesbar. **Nicht** so übertragbar sind Schlafphasen, nächtliche HRV, Sauerstoff und Schritte: die liegen in Zepps eigenem, nicht offengelegtem Protokoll. Für die Nacht bleibt es beim Weg über Zepp und Apple Health.
+- **iPhone**: Safari hat kein Web Bluetooth. Dort braucht es die native App – ihr Gerüst liegt in [`native/`](native/README.md).
+- Gescannt wird nie im Hintergrund: der Browser zeigt seinen eigenen Auswahldialog, ohne Klick verbindet sich nichts.
+
+## Export in HL7 FHIR R4
+
+**Profil → Backup → Export für Arzt oder Forschung** schreibt die Werte in HL7 FHIR R4 – das Format, in dem Praxen, Kliniken und Forschungsdatenbanken Messwerte austauschen. Einheiten nach **UCUM**, Codes nach **LOINC**, wo es einen passenden gibt; Wahl zwischen Bundle (eine JSON-Datei) und NDJSON (FHIR Bulk Data).
+
+Benutzt werden geprüfte LOINC-Codes: 8867-4 Puls, 8873-2 Maximalpuls, 40443-4 Ruhepuls, 80404-7 HRV (SDNN), 9279-1 Atemfrequenz, 59408-5 Sauerstoffsättigung, 8310-5 Temperatur, 29463-7 Gewicht, 8302-2 Größe, 39156-5 BMI, 41950-7 Schritte, 41979-6 aktive Energie, 93832-4 Schlafdauer, 93831-6 Tiefschlaf, 93830-8 Leichtschlaf, 93829-0 REM.
+
+Was keinen LOINC-Code hat – Tagesform, Erholung, Schlafscore, Last, Strain, Fitness, Wachzeit, Schlafeffizienz, Trainingseinheit, Strecke –, bekommt einen **eigenen Code** im CodeSystem `https://formkurve.app/fhir/CodeSystem/formkurve` und den Vermerk „von Formkurve berechnet“. Ein eigener Code ist ehrlicher als ein fremder, der fast passt.
+
+**Nicht im Export**: Tagebuch, Notizen, Orte, Bilder, Check-in-Antworten. Der Patient-Eintrag trägt keinen Namen, aber den Hinweis, dass die Daten aus einem Consumer-Wearable kommen und kein Medizinprodukt sind. Vor dem Schreiben prüft die App jedes Bundle selbst (Code mit System, Wert mit UCUM-Einheit, Zeitangabe, Subjekt) und bricht ab, statt etwas Kaputtes abzugeben.
+
+Alles zu Standards, Recht und Grenzen steht in [`docs/standards.md`](docs/standards.md).
+
+## Labor: alles am PC, mit eigenem Backend
+
+Im Ordner [`labor/`](labor/README.md) liegt ein kleiner Server, der die Daten annimmt und in FHIR R4 wieder herausgibt – für den eigenen Rechner, nicht für die Cloud. Die App läuft weiter ohne ihn.
+
+```bash
+cd labor
+ADMIN_TOKEN=$(openssl rand -base64 32) DB=labor.sqlite node src/server.mjs
+```
+
+Keine Fremdpakete: `node:http`, `node:sqlite`, `node:crypto`. Unter `http://localhost:8787` liegt die **Labor-Oberfläche** – eine Datei, ohne Build: Kacheln für den letzten Tag, eine Kurve je Größe, die Tagestabelle über alle Codes, ein Feld für freie FHIR-Abfragen und das eigene Zugriffsprotokoll.
+
+Die App schickt dieselben Daten direkt dorthin: **Profil → Backup → Export für Arzt oder Forschung → An das eigene Labor-Backend schicken** (Adresse und Token einmal eintragen).
+
+| Endpunkt | Was |
+| --- | --- |
+| `POST /fhir` | Bundle übernehmen; dasselbe Bundle zweimal ändert nichts |
+| `GET /fhir/Observation` | Suche nach `code`, `date` (`ge`/`le`/`gt`/`lt`), `_since`, `_count` |
+| `GET /fhir/metadata` | CapabilityStatement |
+| `GET /api/v1/tage` | Tageswerte verdichtet, für Tabellen und Kurven |
+| `POST/GET /api/v1/sicherung` | die ZIP-Sicherung ablegen und holen |
+| `GET /api/v1/zugriffe` | das eigene Zugriffsprotokoll |
+
+Was von Anfang an gilt: Mandantentrennung (jede Abfrage filtert auf die Person des Tokens), Token nur als Hash gespeichert, jeder Zugriff protokolliert – auch jeder abgewiesene –, kaputte Beobachtungen abgelehnt statt verschluckt, `cache-control: no-store` auf allen Antworten. Was fehlt, bevor das irgendwo offen steht (TLS, PostgreSQL, Rollen, Serversicherung), steht ebenfalls in `docs/standards.md`.
+
+## Als iPhone-App
+
+Das Gerüst liegt in [`native/`](native/README.md): Capacitor-Konfiguration, die Plugin-Liste, die nötigen `Info.plist`-Schlüssel und der Weg über Xcode. Im Code vorbereitet ist die Plattformschicht:
+
+| Datei | Rolle |
+| --- | --- |
+| `js/platform/index.js` | `capabilities()` sagt, was hier geht und warum nicht; `platform()` gibt die passenden Adapter |
+| `js/platform/native-ble.js` | Bluetooth über CoreBluetooth, dieselben GATT-UUIDs und Parser wie im Browser |
+| `js/platform/native-health.js` | HealthKit direkt lesen, Ergebnis im Format des Imports |
+
+Die Oberfläche fragt nie den Browser ab, sondern `capabilities()`. Darum ändert sich an ihr nichts, wenn die native Hülle dazukommt. Was die App dort gewinnt: Bluetooth auf dem iPhone, HealthKit ohne Exportdatei, Werte holen im Hintergrund.
+
 ## Prüfung an echten Daten
 
 Im Ordner `test/fixtures/echte-naechte.json` liegen zehn echte Nächte mit dem Helio Strap, anonymisiert: Datum um 364 Tage zurückgeschoben (Wochentage bleiben gleich), kein Tagebuchtext, Puls der neun älteren Tage auf ein 10-Minuten-Raster ausgedünnt. `test/echtedaten.test.mjs` hält damit fest, was an diesen Tagen herauskommen muss — unter anderem, dass die Nacht nach sieben Getränken eine Tagesform unter 25 ergibt und nicht wie früher um die 40.
@@ -463,6 +828,23 @@ Diese Testdaten haben zwei Fehler aufgedeckt, die mit erfundenen Daten unsichtba
 | --- | --- |
 | `js/version.js` | Versionsnummer (muss zu `sw.js` passen; ein Test prüft das) |
 | `js/journal/journal.js` | Logbuch: Einträge, Tageswerte, Zusammenführen zweier Geräte, Antworten für Abendcheck und Einsichten |
+| `js/analysis/illness.js` | Krankheitsepisoden, Fall-Kontroll-Vergleich, persönliche Gefahrenzahl und Meldung |
+| `js/model/load.js` | Tageslast aus dem Pulsverlauf (Banister), Schätzung aus Schritten, Verlauf je Fenster |
+| `js/model/stress.js` | Stresslevel: Tagesruhe, Bewegungsabzug, HRV-Anteil, Stufen, Tageszusammenfassung |
+| `js/ui/dayView.js` | Tagesverlauf: Kurven, Stressband, Blatt mit Tages- und Wochennavigation |
+| `js/ui/tiles.js` | Kacheln: ein Wert je Karte, Knopf zur vollen Ansicht |
+| `js/model/caffeine.js` | Koffein über den Tag: Restkoffein zum Einschlafen, Abstände, Erklärtext |
+| `js/survey/timing.js` | Ausfüllzeit der Checks: Gewicht des Gefühls, Hinweise zur Abendlücke |
+| `js/model/pool.js` | Gemeinsames Lernen: anonymen Beitrag bauen, Beiträge zum Durchschnittsmodell verrechnen |
+| `js/sync/poolsync.js` | Beitrag abgeben und Modell holen (eigene Sammlung, ohne Personenbezug) |
+| `js/standards/fhir.js` | Export in HL7 FHIR R4: LOINC-Codes, UCUM-Einheiten, Prüfung |
+| `js/devices/ble.js` | Bluetooth: GATT-Profile, IEEE-11073-Zahlen, HRV aus RR-Intervallen, Aufnahme |
+| `js/platform/*` | Plattformschicht für die native App (Bluetooth, HealthKit) |
+| `js/ui/devicesView.js` | Profil → Geräte: verbinden, live sehen, aufnehmen |
+| `labor/` | Backend und Oberfläche für den PC (eigener Ordner, eigene Tests) |
+| `js/data/backup.js` | Sicherung als ZIP: packen, lesen, Zusammenfassung für die Rückfrage |
+| `js/data/photoitem.js` | Bilder: Form im Speicher und für den Abgleich |
+| `js/ui/tour.js` | Rundgang: Schritte, Markierung des Ziels, Start beim ersten Öffnen |
 | `js/journal/sessions.js` | Trainings bearbeiten: Änderungen als Logbuch-Feld, eigene und gemessene Einheiten eines Tages, Zusammenlegen |
 | `js/ui/journalView.js` | Logbuch-Ansicht, Rückblick und Karte auf „Heute“ |
 | `js/ui/app.js`, `js/ui/state.js` | Reiter, Adressen wie `#profil/konto`, Weiterleitung alter Adressen |
@@ -503,7 +885,7 @@ Diese Testdaten haben zwei Fehler aufgedeckt, die mit erfundenen Daten unsichtba
 npm install        # nur für Tests und Build-Werkzeuge
 npm test           # Tests für Formeln, Importe, Einflussanalyse, Konten, Check-in, Logbuch, Updates und Abgleich
 npm run serve      # lokaler Server auf http://localhost:8080
-npm run build      # dist/formkurve-vorschau.html und dist/formkurve-<version>.zip
+npm run build      # Vorschau-HTML, formkurve-<version>.zip (Quelltext) und formkurve-pages-<version>.zip (11 Dateien)
 ```
 
 Für eine neue Version die Nummer in `js/version.js` und `sw.js` erhöhen. Neue Fragen bekommen eine neue Kennung; bestehende Kennungen und Antwortwerte nie umbenennen. Ändert sich das Datenformat, `DATA_FORMAT` in `js/data/repo.js` erhöhen und eine Umwandlung in `MIGRATIONS` ergänzen. Ein neuer Speicherbereich kommt in `STORES` in `js/data/db.js`, dazu `DB_VERSION` erhöhen; Bereiche werden nur ergänzt, nie gelöscht.

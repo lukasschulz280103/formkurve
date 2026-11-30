@@ -59,8 +59,9 @@ test('Logbuch verschiebt die Tagesform, immer mit Begründung', () => {
   const gestern = lifestyleAdjust({ day: { answers: { A3: false } }, prev: { answers: { A3: true, X1: 7 } }, settings: S });
   assert.equal(gestern.reasons[0]?.id, 'alkohol');
   assert.match(alk.reasons[0].text, /4 Getränke/);
-  // Wenig getrunken und spätes Koffein am Vortag
-  const prev = { journal: { waterMl: 900, caffeineMg: 450, caffeineLast: new Date('2026-11-05T21:30:00').getTime() } };
+  // Wenig getrunken und spätes Koffein am Vortag. Ohne bekannte Einschlafzeit gilt die
+  // alte Regel „nach lateHour“ – mit Einschlafzeit rechnet die App das Restkoffein.
+  const prev = { journal: { waterMl: 900, waterComplete: true, caffeineMg: 450, caffeineLastAt: new Date('2026-11-05T21:30:00').getTime() } };
   const mix = lifestyleAdjust({ day: {}, prev, settings: S });
   assert.deepEqual(mix.reasons.map((r) => r.id).sort(), ['koffein', 'koffein-spaet', 'wasser']);
   assert.equal(mix.delta, -5);
@@ -85,7 +86,7 @@ test('Störfaktoren erklären auffällige Nachtwerte', () => {
   // Ohne Auffälligkeit keine Erklärung, auch wenn Alkohol im Spiel war
   assert.deepEqual(explainNight({ z: { rhr: 0.2, hrv: 0.1 } }, { answers: { A3: true } }, S).causes, []);
   // Hartes Training und spätes Koffein werden erkannt
-  const d2 = nightDisturbances({ z: {} }, { strain: 85, journal: { caffeineLast: new Date('2026-11-05T22:00:00').getTime() } }, S);
+  const d2 = nightDisturbances({ z: {} }, { strain: 85, journal: { caffeineLastAt: new Date('2026-11-05T22:00:00').getTime() } }, S);
   assert.deepEqual(d2.map((x) => x.id), ['training', 'koffein']);
   assert.match(d2[0].text, /Strain 85/);
   // Eine sehr kurze Nacht erklärt sich selbst
@@ -126,4 +127,87 @@ test('Die Pipeline rechnet Logbuch und Erholung mit', async () => {
   assert.deepEqual(b.lifestyle.reasons.map((r) => r.id), ['alkohol']);
   assert.ok(isFinite(a.sleepNeedParts.base));
   assert.ok(a.sleepParts.calm != null, 'nächtliche Ruhe wird berechnet');
+});
+
+
+// ---------- Koffein mit Uhrzeiten ----------
+
+test('Restkoffein zum Einschlafen ersetzt die starre Stundenregel', async () => {
+  const { caffeineStats, residualAt, residualLevel } = await import('../js/model/caffeine.js');
+  const T = (h, m = 0) => new Date(2026, 10, 5, h, m).getTime();
+  const schlaf = T(23, 30);
+
+  // Dieselbe Menge, zwei Zeiten: 180 mg um 9 Uhr sind beim Einschlafen weg,
+  // 180 mg um 20 Uhr noch deutlich da.
+  const frueh = caffeineStats({ entries: [{ at: T(7, 0), mg: 90 }, { at: T(9, 0), mg: 90 }], wake: T(6, 30), sleepOnset: schlaf });
+  const spaet = caffeineStats({ entries: [{ at: T(18, 0), mg: 90 }, { at: T(20, 0), mg: 90 }], wake: T(6, 30), sleepOnset: schlaf });
+  assert.equal(frueh.totalMg, spaet.totalMg, 'gleiche Menge');
+  assert.ok(spaet.residualMg > frueh.residualMg * 4, `${spaet.residualMg} gegen ${frueh.residualMg} mg`);
+  assert.ok(frueh.residualMg < 25 && spaet.residualMg > 90, `${frueh.residualMg} / ${spaet.residualMg} mg`);
+  assert.equal(residualLevel(frueh.residualMg, { soft: 40, hard: 150 }), 0, 'frühes Koffein kostet nichts');
+  assert.ok(residualLevel(spaet.residualMg, { soft: 40, hard: 150 }) > 0.2);
+
+  // Halbwertszeit: nach 5 h ist die Hälfte da, nach 10 h ein Viertel
+  assert.equal(residualAt([{ at: T(12, 0), mg: 100 }], T(17, 0), 5), 50);
+  assert.equal(residualAt([{ at: T(12, 0), mg: 100 }], T(22, 0), 5), 25);
+  // Eine Dosis nach dem Zeitpunkt zählt nicht
+  assert.equal(residualAt([{ at: T(23, 0), mg: 100 }], T(22, 0), 5), 0);
+
+  // Abstände
+  assert.equal(spaet.firstLatencyH, 11.5, 'erste Dosis 11,5 h nach dem Aufwachen');
+  assert.equal(frueh.firstLatencyH, 0.5, 'früh: eine halbe Stunde nach dem Aufwachen');
+  assert.equal(spaet.lastBeforeBedH, 3.5);
+  assert.equal(spaet.lateMg, 180, 'beide Dosen liegen in den 6 h vor dem Schlafen');
+  assert.equal(frueh.lateMg, 0);
+});
+
+test('Dieselbe Tasse, zwei Schlafenszeiten: nur der Abstand entscheidet', async () => {
+  const { caffeineStats } = await import('../js/model/caffeine.js');
+  const T = (h, m = 0) => new Date(2026, 10, 5, h, m).getTime();
+  const tasse = [{ at: T(17, 0), mg: 160 }];
+  const frueherSchlaf = caffeineStats({ entries: tasse, sleepOnset: T(21, 30) });
+  const spaeterSchlaf = caffeineStats({ entries: tasse, sleepOnset: new Date(2026, 10, 6, 2, 0).getTime() });
+  assert.ok(frueherSchlaf.residualMg > spaeterSchlaf.residualMg * 1.8,
+    `21:30 ins Bett ${frueherSchlaf.residualMg} mg, 2 Uhr ${spaeterSchlaf.residualMg} mg`);
+  // Die alte Regel „nach 17 Uhr ist spät“ hätte beide gleich bestraft
+});
+
+test('Das Restkoffein landet mit Begründung in der Tagesform', () => {
+  const T = (h, m = 0) => new Date(2026, 10, 5, h, m).getTime();
+  const day = {
+    caffeinePrev: { residualMg: 120, lastBeforeBedH: 2.5, halfLifeH: 5, n: 2, totalMg: 180 },
+  };
+  const r = lifestyleAdjust({ day, prev: { journal: {} }, settings: S });
+  const k = r.reasons.find((x) => x.id === 'koffein-spaet');
+  assert.ok(k, 'Grund vorhanden');
+  assert.match(k.text, /2,5 h vor dem Einschlafen/);
+  assert.match(k.text, /120 mg/);
+  // Wenig Rest kostet nichts
+  const wenig = lifestyleAdjust({ day: { caffeinePrev: { residualMg: 12, lastBeforeBedH: 11, halfLifeH: 5, n: 1 } }, prev: { journal: {} }, settings: S });
+  assert.deepEqual(wenig.reasons, []);
+  // Mit Restkoffein zählt die Stundenregel nicht mehr doppelt
+  const beides = lifestyleAdjust({
+    day,
+    prev: { journal: { caffeineLastAt: T(22, 0) } },
+    settings: S,
+  });
+  assert.equal(beides.reasons.filter((x) => x.id === 'koffein-spaet').length, 1);
+  void T;
+});
+
+test('Ein angefangener Trink-Tag zählt als Lücke, nicht als zu wenig', () => {
+  const S = mergeSettings();
+  // Ein Glas morgens, danach nichts mehr eingetragen: kein Abzug
+  const offen = lifestyleAdjust({ day: {}, prev: { journal: { waterMl: 250, waterComplete: false } }, settings: S });
+  assert.equal(offen.reasons.find((r) => r.id === 'wasser'), undefined, 'offener Tag gibt keinen Abzug');
+  assert.equal(offen.delta, 0);
+  // Derselbe Wert, aber bis abends geführt: jetzt zählt er
+  const zuEnde = lifestyleAdjust({ day: {}, prev: { journal: { waterMl: 250, waterComplete: true } }, settings: S });
+  assert.equal(zuEnde.reasons.find((r) => r.id === 'wasser')?.points, -S.model.form.lifestyle.water);
+  // Gar nichts eingetragen bleibt wie bisher folgenlos
+  const nichts = lifestyleAdjust({ day: {}, prev: { journal: { waterMl: null } }, settings: S });
+  assert.equal(nichts.delta, 0);
+  // Das Ziel zu erreichen gibt den Bonus auch ohne späten Eintrag
+  const genug = lifestyleAdjust({ day: {}, prev: { journal: { waterMl: 2200, waterComplete: false } }, settings: S });
+  assert.equal(genug.delta, S.model.form.lifestyle.bonus);
 });

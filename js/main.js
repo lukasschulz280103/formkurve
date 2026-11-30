@@ -3,6 +3,7 @@ import { html, render } from './vendor/preact-htm.js';
 import { App } from './ui/app.js';
 import { boot, state, recompute, navigate, parseRoute, toast } from './ui/state.js';
 import { todayKey } from './core/time.js';
+import { APP_VERSION } from './version.js';
 
 const preview = Boolean(globalThis.FORMKURVE_PREVIEW);
 const root = document.getElementById('app');
@@ -19,6 +20,18 @@ boot({ preview }).catch((e) => {
   console.error(e);
   showFatal(e?.message || e);
 });
+
+// Nach einem Update einmal Bescheid geben. Die Nummer steht im gebündelten Code,
+// der Service Worker muss sich dafür nicht ändern.
+if (!preview) {
+  try {
+    const vorher = localStorage.getItem('fk:version');
+    if (vorher && vorher !== APP_VERSION) setTimeout(() => toast(`Auf Version ${APP_VERSION} aktualisiert.`), 1200);
+    if (vorher !== APP_VERSION) localStorage.setItem('fk:version', APP_VERSION);
+  } catch {
+    // Privates Fenster ohne Speicher: dann eben kein Hinweis
+  }
+}
 
 // Eine neuere App-Version hat die Datenbank übernommen: diese Seite neu laden lassen
 window.addEventListener('formkurve:reload-needed', () => toast('Formkurve wurde aktualisiert. Bitte die App neu laden.', 'error'));
@@ -47,7 +60,7 @@ if (!preview && 'serviceWorker' in navigator && (location.protocol === 'https:' 
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;
         w?.addEventListener('statechange', () => {
-          if (w.state === 'installed' && navigator.serviceWorker.controller) toast('Neue Version geladen. Beim nächsten Öffnen aktiv.');
+          if (w.state === 'installed' && navigator.serviceWorker.controller) toast('Neue Dateien geladen. Beim nächsten Öffnen aktiv.');
         });
       });
     }).catch(() => {});

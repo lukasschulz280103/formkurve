@@ -61,9 +61,11 @@ test('Update: kein stiller Wechsel in den Arbeitsspeicher außerhalb von Vorscha
   assert.equal(await repo.importLegacy(), 0, 'alte Daten nie in einen flüchtigen Speicher übernehmen');
 });
 
-test('Update: Service Worker und App tragen dieselbe Version, Zwischenspeicher je Version', () => {
+test('Update: der Service Worker hängt nicht an der App-Version, fasst aber nur eigene Zwischenspeicher an', () => {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes(`const VERSION = '${APP_VERSION}'`), 'sw.js-Version passt nicht');
+  // Absichtlich ohne App-Version: so bleibt sw.js bei einem Update unverändert und nur app.js muss hoch.
+  assert.ok(/const CACHE = 'formkurve-app-\d+';/.test(sw), 'Name des Zwischenspeichers fehlt');
+  assert.ok(!sw.includes(APP_VERSION), 'sw.js soll die App-Version nicht mehr enthalten');
   assert.ok(sw.includes("k.startsWith('formkurve-')"), 'nur eigene Zwischenspeicher löschen');
   assert.ok(!/indexedDB\.(open|deleteDatabase)|caches\.delete\((?!k)/.test(sw), 'der Service Worker fasst die Daten nie an');
 });
@@ -95,4 +97,13 @@ test('Update: tausendfach zu hohe Energiewerte werden repariert, echte bleiben',
   assert.equal(repo.meta.dataFormat, DATA_FORMAT);
   // und auf der Platte, nicht nur im Speicher
   assert.deepEqual((await inner.get('raw', 'energy|2026-10-25|iPhone')).v, [8.854, 0.506, 0.29]);
+});
+
+test('Gebündelte Pages-Fassung: der Build findet beide Einstiegspunkte', async () => {
+  const { readFileSync } = await import('node:fs');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  // Genau diese zwei Stellen tauscht tools/build.mjs gegen app.js aus
+  assert.ok(html.includes('<script type="module" src="js/main.js"></script>'), 'index.html: Einstieg unverändert');
+  assert.ok(sw.includes("'./js/main.js'"), 'sw.js: Einstieg in der Liste CORE');
 });

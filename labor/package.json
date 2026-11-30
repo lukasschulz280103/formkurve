@@ -1,0 +1,12 @@
+{
+  "name": "formkurve-labor",
+  "version": "0.15.0",
+  "private": true,
+  "type": "module",
+  "description": "Backend für die Labor-Ansicht: nimmt FHIR-Bundles an, gibt FHIR R4 heraus",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

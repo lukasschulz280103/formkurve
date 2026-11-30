@@ -7,6 +7,7 @@ import { Avatar } from './auth.js';
 import { Progress } from './components.js';
 import { InsightsView } from './insightsView.js';
 import { AccountPage, DataPage, BodyPage, EnvironmentPage, SettingsPage, BackupPage, AboutPage } from './dataView.js';
+import { DevicesPage } from './devicesView.js';
 import { ago, num } from './format.js';
 import { APP_VERSION } from '../version.js';
 import { ageOf } from '../core/config.js';
@@ -17,6 +18,7 @@ const PAGES = {
   einsichten: InsightsView,
   konto: AccountPage,
   daten: DataPage,
+  geraete: DevicesPage,
   koerper: BodyPage,
   umwelt: EnvironmentPage,
   einstellungen: SettingsPage,
@@ -100,6 +102,7 @@ function Hub() {
         <h2 class="eyebrow hub-group" id="hub-data">Daten</h2>
         <div class="card hub-list">
           <${Row} icon="import" title="Daten importieren" page="daten" detail=${last ? `Letzte Messung ${ago(last)}` : 'Noch keine Messwerte'} />
+          <${Row} icon="pulse" title="Geräte" page="geraete" detail="Pulsgurt oder Band direkt über Bluetooth" />
           <${Row} icon="body" title="Körperdaten" page="koerper" detail=${body || 'Alter, Geschlecht, Größe, Gewicht'} />
           <${Row} icon="location" title="Umwelt und Standort" page="umwelt" detail=${s.context.enabled && s.context.place ? formatPlace(s.context.place) : 'Wetter, Feinstaub, Pollen'} />
           <${Row} icon="data" title="Backup und Löschen" page="backup" detail=${backup ? `Letztes Backup ${ago(backup)}` : state.sync?.linked ? 'Online-Konto hält eine Kopie' : 'Noch kein Backup'} />

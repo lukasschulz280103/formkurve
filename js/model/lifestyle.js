@@ -2,6 +2,7 @@
 // Zwei Aufgaben: ein kleiner, gedeckelter Zuschlag auf die Tagesform – und die Erklärung,
 // warum ein Nachtwert heute aus dem Rahmen fällt. Beides nennt immer seinen Grund.
 import { isNum } from '../core/stats.js';
+import { residualLevel } from './caffeine.js';
 
 /** Uhrzeit eines Logbuch-Eintrags in Minuten seit Mitternacht des Logbuch-Tags. */
 function hourOf(ms) {
@@ -45,7 +46,9 @@ export function lifestyleAdjust({ day, prev, settings }) {
   // Wasser und Koffein vom Vortag: der heutige Tag ist noch nicht gelaufen
   const j = prev?.journal;
   const goal = settings?.journal?.waterGoalMl || 2000;
-  if (j && isNum(j.waterMl) && j.waterMl < goal * p.waterFrac) {
+  // Abgezogen wird nur für einen Tag, der auch zu Ende notiert wurde. Ein einzelnes
+  // Glas am Morgen ist eine Messlücke, kein Beleg für zu wenig Trinken.
+  if (j && isNum(j.waterMl) && j.waterComplete && j.waterMl < goal * p.waterFrac) {
     add('wasser', -p.water, `Gestern wenig getrunken (${(j.waterMl / 1000).toFixed(1).replace('.', ',')} l von ${(goal / 1000).toFixed(1).replace('.', ',')} l)`);
   } else if (j && isNum(j.waterMl) && j.waterMl >= goal * p.waterGood) {
     add('wasser', p.bonus, 'Trinkziel gestern erreicht');
@@ -53,9 +56,25 @@ export function lifestyleAdjust({ day, prev, settings }) {
   if (j && isNum(j.caffeineMg) && j.caffeineMg > p.highMg) {
     add('koffein', -p.caffeineHigh, `Gestern viel Koffein (${Math.round(j.caffeineMg)} mg)`);
   }
-  const last = hourOf(j?.caffeineLast);
-  if (isNum(last) && last >= p.lateHour) {
-    add('koffein-spaet', -p.caffeineLate, `Letztes Koffein gestern um ${String(Math.floor(last % 24)).padStart(2, '0')} Uhr`);
+
+  // Spätes Koffein: gewertet wird das Restkoffein zum Einschlafen – Dosis und Abstand in
+  // einer Zahl. Ohne bekannte Einschlafzeit bleibt die alte Regel „nach lateHour“.
+  const koffein = day?.caffeinePrev;
+  if (isNum(koffein?.residualMg)) {
+    const lvl = residualLevel(koffein.residualMg, { soft: p.residualSoft, hard: p.residualHard });
+    if (lvl > 0) {
+      const mg = Math.round(koffein.residualMg);
+      const abstand = isNum(koffein.lastBeforeBedH) && koffein.lastBeforeBedH >= 0
+        ? `${koffein.lastBeforeBedH.toFixed(1).replace('.', ',')} h vor dem Einschlafen`
+        : 'kurz vor dem Einschlafen';
+      add('koffein-spaet', -Math.round(p.caffeineLate * lvl * 10) / 10,
+        `Koffein ${abstand}: zum Einschlafen noch etwa ${mg} mg im Körper`);
+    }
+  } else {
+    const last = hourOf(j?.caffeineLastAt);
+    if (isNum(last) && last >= p.lateHour) {
+      add('koffein-spaet', -p.caffeineLate, `Letztes Koffein gestern um ${String(Math.floor(last % 24)).padStart(2, '0')} Uhr`);
+    }
   }
 
   // Verschobener Schlafrhythmus: um 5 Uhr ins Bett ist etwas anderes als früh schlafen gehen
@@ -98,15 +117,30 @@ export function nightDisturbances(day, prev, settings) {
       text: `Strain ${Math.round(prev.strain)} am Vortag. Nach harten Einheiten bleibt der Puls nachts erhöht und die HRV gedämpft.`,
     });
   }
-  const late = hourOf(prev?.journal?.caffeineLast);
-  if (isNum(late) && late >= (settings?.model?.form?.lifestyle?.lateHour ?? 17)) {
+  const lp = settings?.model?.form?.lifestyle || {};
+  const koffein = day?.caffeinePrev;
+  if (isNum(koffein?.residualMg) && residualLevel(koffein.residualMg, { soft: lp.residualSoft, hard: lp.residualHard }) > 0) {
+    const abstand = isNum(koffein.lastBeforeBedH) && koffein.lastBeforeBedH >= 0
+      ? `${koffein.lastBeforeBedH.toFixed(1).replace('.', ',')} h vor dem Einschlafen`
+      : 'noch nach dem Zubettgehen';
     out.push({
       id: 'koffein',
-      label: 'Spätes Koffein',
-      cause: 'spätem Koffein am Abend',
+      label: 'Koffein zu nah am Schlaf',
+      cause: 'dem Koffein kurz vor dem Schlafen',
       affects: ['hrv'],
-      text: `Letztes Koffein gestern um ${String(Math.floor(late % 24)).padStart(2, '0')} Uhr. Das verzögert den Tiefschlaf und dämpft die HRV der ersten Nachthälfte.`,
+      text: `Letztes Koffein ${abstand}; zum Einschlafen waren noch etwa ${Math.round(koffein.residualMg)} mg im Körper (Halbwertszeit ${String(koffein.halfLifeH).replace('.', ',')} h). Das verzögert den Tiefschlaf und dämpft die HRV der ersten Nachthälfte.`,
     });
+  } else {
+    const late = hourOf(prev?.journal?.caffeineLastAt);
+    if (isNum(late) && late >= (lp.lateHour ?? 17)) {
+      out.push({
+        id: 'koffein',
+        label: 'Spätes Koffein',
+        cause: 'spätem Koffein am Abend',
+        affects: ['hrv'],
+        text: `Letztes Koffein gestern um ${String(Math.floor(late % 24)).padStart(2, '0')} Uhr. Das verzögert den Tiefschlaf und dämpft die HRV der ersten Nachthälfte.`,
+      });
+    }
   }
   if (isNum(day?.sleepShiftH) && day.sleepShiftH >= (settings?.model?.form?.lifestyle?.shiftBig ?? 3)) {
     out.push({

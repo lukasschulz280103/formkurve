@@ -37,18 +37,37 @@ test('Karten ohne Daten erkennt die App aus dem Datenbericht', () => {
   assert.deepEqual(emptyCards(ohneSchlaf), ['sleep']);
   // Fehlen alle Nachtwerte, auch die Karte „Letzte Nacht“ – Belastung lebt noch von Schritten
   const ohneNacht = { rows: alles.rows.map((r) => (['hrv', 'hr', 'rhr', 'resp', 'spo2', 'wtemp'].includes(r.type) ? row(r.type, 'none') : r)) };
-  assert.deepEqual(emptyCards(ohneNacht).sort(), ['detect', 'night'], 'ohne Puls fragt auch die Erkennung nichts mehr');
+  assert.deepEqual(emptyCards(ohneNacht).sort(), ['daily', 'detect', 'night'], 'ohne Puls gibt es weder Erkennung noch Tagesverlauf');
   const ohneAlles = { rows: alles.rows.map((r) => row(r.type, 'none')) };
-  assert.deepEqual(emptyCards(ohneAlles).sort(), ['detect', 'load', 'night', 'sleep']);
+  assert.deepEqual(emptyCards(ohneAlles).sort(), ['daily', 'detect', 'load', 'night', 'sleep']);
   // Ein einziger vorhandener Wert reicht, damit die Karte etwas zeigt
   const nurPuls = { rows: alles.rows.map((r) => (r.type === 'hr' ? row('hr', 'ok') : row(r.type, 'none'))) };
   assert.ok(!emptyCards(nurPuls).includes('night'));
   assert.ok(!emptyCards(nurPuls).includes('load'));
   assert.ok(!emptyCards(nurPuls).includes('detect'), 'die Erkennung braucht nur den Puls');
+  assert.ok(!emptyCards(nurPuls).includes('daily'), 'der Tagesverlauf lebt vom Puls');
   // Ohne Bericht gibt es keine Empfehlung
   assert.deepEqual(emptyCards(null), []);
   // Karten ohne Messwerte stehen nie auf der Liste
   for (const id of ['rings', 'periods', 'contrib', 'hints', 'environment']) {
     assert.ok(!emptyCards(ohneNacht).includes(id), id);
   }
+});
+
+test('Kachelgrößen lassen sich je Karte setzen', async () => {
+  const { cardSize, withCardSize, CARD_SIZES, KURZ_SIZES, SIZE_IDS } = await import('../js/ui/cards.js');
+  const { mergeSettings } = await import('../js/core/config.js');
+  const s = mergeSettings();
+  assert.equal(cardSize(s, 'environment'), 'voll', 'ohne Angabe bleibt alles wie bisher');
+  const klein = withCardSize(s, 'environment', 'klein');
+  assert.equal(cardSize(klein, 'environment'), 'klein');
+  assert.equal(cardSize(klein, 'night'), 'voll', 'andere Karten bleiben unberührt');
+  // Unsinnige Werte fallen auf „voll“ zurück, gespeicherte Größen überleben das Zusammenführen
+  assert.equal(cardSize(withCardSize(s, 'night', 'riesig'), 'night'), 'voll');
+  assert.equal(cardSize({}, 'night'), 'voll');
+  assert.equal(cardSize(mergeSettings(klein), 'environment'), 'klein');
+  // Zwei Größen zeigen nur die Kurzfassung
+  assert.deepEqual([...KURZ_SIZES].sort(), ['klein', 'mittel']);
+  assert.deepEqual(SIZE_IDS, CARD_SIZES.map((x) => x.id));
+  assert.ok(CARD_SIZES.every((x) => x.label && x.hint));
 });

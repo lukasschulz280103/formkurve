@@ -174,3 +174,19 @@ test('Speicher: Logbuch wird gespeichert, gesichert und zurückgelesen; schnelle
   await other.clearSynced();
   assert.equal(other.journal.size, 0);
 });
+
+test('Der Trink-Tag gilt erst als vollständig, wenn abends noch etwas dazukommt', () => {
+  const früh = daySummary(day(water(250, '08:10')));
+  assert.equal(früh.waterMl, 250);
+  assert.equal(früh.waterComplete, false, 'morgens ein Glas heißt nicht, dass der Tag erfasst ist');
+  assert.equal(früh.waterLastAt, '08:10');
+  const abends = daySummary(day(water(250, '08:10'), water(500, '19:40')));
+  assert.equal(abends.waterComplete, true);
+  // Nach Mitternacht Eingetragenes gehört zum Vortag und ist spät genug
+  const nachts = daySummary(day(water(300, '00:40')));
+  assert.equal(nachts.waterComplete, true);
+  // Ohne Eintrag gibt es weder Menge noch Vollständigkeit
+  const leer = daySummary(emptyDay());
+  assert.equal(leer.waterMl, null);
+  assert.equal(leer.waterComplete, false);
+});

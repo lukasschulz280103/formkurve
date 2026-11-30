@@ -1,5 +1,5 @@
 // Ansicht "Heute": Tagesform, Recovery, Schlaf, Strain, Gründe, Vitalwerte, Umwelt, Hinweise.
-import { html, useState } from '../vendor/preact-htm.js';
+import { html, useState, useMemo } from '../vendor/preact-htm.js';
 import { state, update, shiftDate, navigate, openCheck, tryDemo, leaveDemo, patchSettings, saveSettings, useCurrentLocation, toast, importShortcutText, setHomeView, firstDataDay } from './state.js';
 import { Dial, Ring, StatusChip, Contributions, RangeBar, Segmented, zoneOf, zoneClass } from './components.js';
 import { PeriodChart } from './charts.js';
@@ -9,8 +9,13 @@ import { Icon } from './icons.js';
 import { num, hours, clock, dayLabel, dateFull, signed, ago } from './format.js';
 import { addDays } from '../core/time.js';
 import { isNum } from '../core/stats.js';
+import { timingNote, eveningNote } from '../survey/timing.js';
+import { caffeineText } from '../model/caffeine.js';
+import { LEVELS } from '../model/stress.js';
+import { DaySheet, DayCurve, DAY_METRICS, daySeries, HrvCurve, hrvWindow } from './dayView.js';
 import { summarize, formGap } from '../model/hints.js';
-import { cardOn, withCard } from './cards.js';
+import { cardOn, withCard, cardSize, KURZ_SIZES } from './cards.js';
+import { Tile } from './tiles.js';
 import { explainNight } from '../model/lifestyle.js';
 import { DetectCard, WorkoutSheet, WorkoutsCard } from './workouts.js';
 import { NightSheet } from './nightView.js';
@@ -150,7 +155,7 @@ function MorningGate() {
   return html`<section class="card stack" style="text-align:center;padding:22px 18px">
     <div class="eyebrow">Zuerst du</div>
     <h2 style="font-size:20px">Wie fühlst du dich heute Morgen?</h2>
-    <p class="ink2">Beantworte den Morgencheck, bevor du die Zahlen siehst. So vergleicht die App ehrlich, ob Score und Gefühl zusammenpassen.</p>
+    <p class="ink2">Beantworte den Morgencheck, bevor du die Zahlen siehst. So vergleicht die App ehrlich, ob Score und Gefühl zusammenpassen. Je näher am Aufwachen, desto mehr sagt die Antwort über die Nacht – nach Stunden beschreibt sie schon den Tag und zählt deshalb weniger.</p>
     <button class="btn primary block" onClick=${() => openCheck('morning', state.today)}>Morgencheck starten · etwa 20 Sekunden</button>
     <button class="linkbtn" onClick=${() => update({ showScoresAnyway: true })}>Scores trotzdem zeigen</button>
   </section>`;
@@ -205,7 +210,10 @@ function EarlyWarnings() {
   const repo = state.repo;
   const s = repo.settings;
   if (!s.display.warnings) return null;
-  const list = earlyWarnings({ days: state.results.days, today: state.today, settings: s, snoozed: snoozedWarnings(repo.meta, state.today) });
+  // Die Infektgefahr kommt aus der Analyse (sie braucht die Krankheitsepisoden) und
+  // wird hier eingereiht wie jede andere Warnung.
+  const extra = state.insights?.illness?.warning ? [state.insights.illness.warning] : [];
+  const list = earlyWarnings({ days: state.results.days, today: state.today, settings: s, snoozed: snoozedWarnings(repo.meta, state.today), extra });
   if (!list.length) return null;
   const ack = async (w) => {
     await repo.patchMeta({ warnSnooze: snoozeWarning(repo.meta, w.id, state.today, s.model.warn.snoozeDays) });
@@ -324,6 +332,26 @@ function Inline({ comp, ...props }) {
 }
 
 /** Letzte Nacht. Kurz: die zwei Werte, die die Recovery tragen, plus Auffälligkeiten. */
+/**
+ * Der HRV-Verlauf der letzten zwölf Stunden. Die große Zahl darüber ist ein Mittel
+ * über die Nacht; hier stehen die Einzelmessungen, aus denen sie entsteht – samt
+ * Anzahl und Spanne, denn bei zwei Messungen heißt „Mittel“ etwas anderes als bei
+ * zwanzig, und in der Zepp-App stehen deutlich mehr.
+ */
+function HrvVerlauf({ full }) {
+  const f = useMemo(() => hrvWindow(12), [state.version]);
+  if (!f) return null;
+  const alt = f.bis ? (Date.now() - f.bis) / 3600000 : 0;
+  return html`<details class="hrvdet" open=${full}>
+    <summary class="small">HRV-Verlauf der letzten 12 Stunden${f.n ? html` <span class="tiny muted tnum">· ${f.n} Messungen</span>` : null}</summary>
+    <${HrvCurve} fenster=${f} />
+    ${f.n ? html`<p class="tiny muted tnum">
+      ${clock(f.von)} bis ${clock(f.bis)} · Median ${num(f.median, 0)} ms · von ${num(f.min, 0)} bis ${num(f.max, 0)} ms${f.normal ? ` · dein Normalbereich ${num(f.normal[0], 0)}–${num(f.normal[1], 0)} ms (grün)` : ''}${alt > 2 ? ` · letzte Messung vor ${num(alt, 0)} h` : ''}
+    </p>` : null}
+    ${f.n && f.n < 8 ? html`<p class="tiny muted">Dein Gerät schreibt nur etwa alle zwei Stunden einen Wert an Apple Health. In der Zepp-App siehst du deshalb mehr Punkte und oft höhere Werte, weil dort die ganze Nacht gemessen wird. Über Bluetooth direkt verbunden kommen alle Messungen hier an.</p>` : null}
+  </details>`;
+}
+
 function NightCard({ d, prev, onNight, full = false }) {
   const leer = d.hrv == null && d.rhr == null;
   // Die Spanne der Einzelmessungen steht nur in der ganzen Ansicht: sie erklärt,
@@ -346,6 +374,7 @@ function NightCard({ d, prev, onNight, full = false }) {
         unit=${unit} digits=${digits} range=${range} z=${z} onOpen=${metric ? () => onNight(metric) : null}
         spanNote=${full ? span : null} extra=${full ? extra : null} />`)}
     </div>
+    <${HrvVerlauf} full=${full} />
     ${leer ? html`<p class="small muted">Keine Nachtwerte. Prüfe, ob Zepp HRV und Herzfrequenz an Apple Health schreibt. <${HideCard} id="night" /></p>` : null}
     <${NightReason} d=${d} prev=${prev} full=${full} />
     ${full ? html`<p class="tiny muted" style="margin-top:8px">Die großen Zahlen sind Mittel über die Nacht – Apple Health zeigt dieselben Messungen als Spanne mit Höchstwert. Tippe auf einen Balken für den Verlauf der Nacht. Der graue Balken ist dein persönlicher Normalbereich, das (i) zeigt die allgemeinen Richtwerte.</p>` : null}
@@ -378,6 +407,30 @@ function SleepCard({ d, onNight, full = false }) {
 }
 
 /** Belastung. Kurz: Last und Schritte. */
+/** Tagesverlauf: Stress und Last über den Tag, kompakt mit Kurve, voll als Blatt. */
+function DailyCard({ d, full = false, onOpen }) {
+  const s = d.stress;
+  const serie = useMemo(() => daySeries(d.date), [d.date, state.version]);
+  const lvl = s ? LEVELS.find((l) => l.id === s.level) : null;
+  const sub = s
+    ? html`<span class="tiny muted tnum">Stress Ø ${num(s.mean)} · ${s.levelLabel}</span>`
+    : html`<span class="tiny muted">kein Pulsverlauf</span>`;
+  return html`<${Card} id="daily" full=${full} title="Stress & Tagesverlauf" sub=${sub}>
+    ${s ? html`<div class="row between" style="gap:12px;align-items:flex-end">
+      <div class="stack-s">
+        <span class="big tnum" style=${lvl?.stufe >= 2 ? 'color:var(--warn)' : ''}>${num(s.mean)}<span class="unit"> von 100</span></span>
+        <span class="small muted">Stufe ${s.stufe} von 3 · Spitze ${num(s.max)} um ${clock(s.maxAt)}</span>
+      </div>
+      <div class="stack-s" style="text-align:right">
+        <span class="small tnum">${hours(s.minutes.erhoeht + s.minutes.hoch)} erhöht</span>
+        <span class="tiny muted tnum">Tagesruhe ${num(s.rest)} bpm</span>
+      </div>
+    </div>` : html`<p class="small muted">Für diesen Tag liegt kein Pulsverlauf vor – ohne ihn gibt es weder Stress noch eine Last über den Tag.</p>`}
+    ${serie ? html`<${DayCurve} series=${serie} metric=${DAY_METRICS[full ? 0 : 1]} höhe=${full ? 150 : 70} kompakt=${!full} />` : null}
+    <button type="button" class="btn small ghost" style="justify-self:start" onClick=${() => onOpen(d.date)}>${full ? 'Alle Größen ansehen' : 'Verlauf ansehen'}</button>
+  <//>`;
+}
+
 function LoadCard({ d, date, onOpen, full = false }) {
   const wkKcal = (d.workouts || []).reduce((s, w) => s + (w.kcal > 0 ? w.kcal : 0), 0);
   let active7 = null;
@@ -421,6 +474,9 @@ function ContribCard({ d, contrib, full = false, inline = null }) {
   return html`<${Card} id="contrib" inline=${inline} full=${full} title="Was deine Werte bewegt" sub=${html`<span class="tiny muted">Punkte</span>`}>
     ${items.length ? html`<${Contributions} items=${items} />` : null}
     ${full && contrib.length ? html`<p class="tiny muted" style="margin-top:10px">Recovery gegenüber einem Tag, an dem alles genau deinem Normalwert entspricht (Recovery 50).</p>` : null}
+    ${timingNote(d.timing, state.repo.settings.model.recovery.timing) ? html`<p class="tiny muted" style="margin-top:6px">${timingNote(d.timing, state.repo.settings.model.recovery.timing)}</p>` : null}
+    ${full && eveningNote(d.timing) ? html`<p class="tiny muted" style="margin-top:6px">${eveningNote(d.timing)}</p>` : null}
+    ${full && d.caffeine?.n ? html`<p class="tiny muted" style="margin-top:6px">Koffein heute: ${caffeineText(d.caffeine)}</p>` : null}
     ${full && d.formParts?.length ? html`<hr class="divider" />
       <div class="card-head" style="margin-bottom:6px"><h3 style="font-size:15px;margin:0">Woraus die Tagesform entsteht</h3><span class="tnum small muted">${num(d.formRaw)}</span></div>
       <dl class="kv">
@@ -543,20 +599,21 @@ function contribList(d) {
     ['rhr', 'Ruhepuls', d?.rhr != null ? `${num(d.rhr)} bpm` : ''],
     ['sleep', 'Schlaf', d?.sleepScore != null ? `Score ${num(d.sleepScore)}` : ''],
     ['vital', 'Vitalwerte', ''],
-    ['subj', 'Gefühl', ''],
+    ['subj', 'Gefühl', d?.z?.subjW != null && d.z.subjW < 1 ? `${Math.round(d.z.subjW * 100)} % Gewicht` : ''],
   ].filter(([k]) => parts[k] != null).map(([k, label, detail]) => ({ label, value: parts[k], detail }));
 }
 
 const PAGE_TITEL = {
   night: 'Letzte Nacht', sleep: 'Schlaf', load: 'Belastung', environment: 'Umwelt',
   workouts: 'Letzte Trainings', contrib: 'Was deine Werte bewegt', hints: 'Hinweise des Tages',
-  periods: 'Tagesform im Schnitt',
+  periods: 'Tagesform im Schnitt', daily: 'Stress & Tagesverlauf',
 };
 
 /** Eine Karte als ganze Seite, erreichbar über den Knopf in der Ecke und über „#heute/schlaf“. */
 export function HomeCardPage({ id }) {
   const [openWk, setOpenWk] = useState(null);
   const [openNight, setOpenNight] = useState(null);
+  const [openDay, setOpenDay] = useState(null);
   const date = state.date;
   const d = state.results.days.get(date);
   const prev = state.results.days.get(addDays(date, -1));
@@ -566,6 +623,7 @@ export function HomeCardPage({ id }) {
     : id === 'night' ? html`<${NightCard} d=${d} prev=${prev} onNight=${setOpenNight} full=${true} />`
     : id === 'sleep' ? (d.sleep ? html`<${SleepCard} d=${d} onNight=${setOpenNight} full=${true} />` : leer)
     : id === 'load' ? html`<${LoadCard} d=${d} date=${date} onOpen=${setOpenWk} full=${true} />`
+    : id === 'daily' ? html`<${DailyCard} d=${d} onOpen=${setOpenDay} full=${true} />`
     : id === 'workouts' ? html`<${WorkoutsCard} onOpen=${setOpenWk} full=${true} Card=${Card} />`
     : id === 'contrib' ? (html`<${ContribCard} d=${d} contrib=${contrib} full=${true} />` || leer)
     : id === 'hints' ? (html`<${HintsCard} d=${d} full=${true} />` || leer)
@@ -578,6 +636,7 @@ export function HomeCardPage({ id }) {
       <${DemoBanner} />
       ${inhalt}
       ${openWk ? html`<${WorkoutSheet} item=${openWk} date=${openWk.date || date} onClose=${() => setOpenWk(null)} />` : null}
+      ${openDay ? html`<${DaySheet} date=${openDay} onClose=${() => setOpenDay(null)} />` : null}
       ${openNight ? html`<${NightSheet} date=${date} metric=${openNight} onClose=${() => setOpenNight(null)} />` : null}
     </main>`;
 }
@@ -585,8 +644,18 @@ export function HomeCardPage({ id }) {
 export function TodayView() {
   const settings = state.repo.settings;
   const vis = (id) => cardOn(settings, id);
+  // Eine Karte in Kachelgröße zeigt nur ihren wichtigsten Wert; der Rest steht eine
+  // Berührung weiter in der ganzen Ansicht.
+  const gr = (id) => cardSize(settings, id);
+  const klein = (id) => vis(id) && KURZ_SIZES.has(gr(id));
+  const voll = (id) => vis(id) && !KURZ_SIZES.has(gr(id));
+  const kachel = (id) => html`<${Tile} id=${id} date=${date} size=${gr(id)} />`;
+  // „Groß“ heißt: ganze Breite, quadratisch. Die Karte selbst bleibt, wie sie ist, und
+  // bekommt nur einen Rahmen mit fester Form; was nicht hineinpasst, wird unten weich.
+  const quadrat = (id, inhalt) => (gr(id) === 'gross' ? html`<div class="kachel k-gross">${inhalt}</div>` : inhalt);
   const [openWk, setOpenWk] = useState(null);
   const [openNight, setOpenNight] = useState(null);
+  const [openDay, setOpenDay] = useState(null);
   const date = state.date;
   const d = state.results.days.get(date);
   const prev = state.results.days.get(addDays(date, -1));
@@ -645,7 +714,7 @@ export function TodayView() {
     <${Topbar} above=${html`<${HomeSwitch} />`} title=${dayLabel(date, state.today)} sub=${dateFull(date)}
       prev=${{ label: 'Vortag', disabled: !firstDay || date <= firstDay, onClick: () => shiftDate(-1) }}
       next=${{ label: 'Folgetag', disabled: date >= state.today, onClick: () => shiftDate(1) }} />
-    <main class="view" id="main">
+    <main class="view kacheln" id="main">
       <${DemoBanner} />
       <${SyncBanner} />
       ${!hasAny && !state.demo ? html`<${Empty} />` : null}
@@ -665,7 +734,8 @@ export function TodayView() {
           ${d.form != null ? html`<p class="hero-text">${summarize(d, settings)}</p>`
             : html`<p class="hero-text"><b>${gap.title}.</b> ${gap.text}${gap.short === 'Nachtwerte fehlen' || gap.short === 'Vergleichswerte fehlen' ? html` <button type="button" class="linkbtn" onClick=${() => navigate('profil', 'daten')}>Die letzten Nächte prüfen</button>` : null}</p>`}
         </section>
-        ${vis('rings') ? html`<section class="rings" aria-label="Tageswerte">
+        ${klein('rings') ? kachel('rings') : null}
+        ${voll('rings') ? quadrat('rings', html`<section class="rings" aria-label="Tageswerte">
           <div class="ring-tile">
             <span class="tile-info"><${InfoButton} k="recovery" value=${d.recovery} label="Recovery" /></span>
             <${Ring} value=${d.recovery} color=${zoneClass(d.recovery, settings)} label="Recovery" />
@@ -684,26 +754,38 @@ export function TodayView() {
             <div class="ring-label">Strain${d.strainPartial ? ' heute' : ''}</div>
             <div class="ring-sub">${strainSub}</div>
           </div>
-        </section>` : null}
+        </section>`) : null}
         ${isToday ? html`<${JournalToday} />` : null}
-        ${vis('periods') ? html`<${FormPeriods} />` : null}
+        ${klein('periods') ? kachel('periods') : null}
+        ${voll('periods') ? quadrat('periods', html`<${FormPeriods} />`) : null}
         <${ProfileHint} />
         <${BackupHint} />
-        ${vis('contrib') ? html`<${ContribCard} d=${d} contrib=${contrib} />` : null}
-        ${vis('hints') ? html`<${Inline} comp=${HintsCard} d=${d} />` : null}
+        ${klein('contrib') ? kachel('contrib') : null}
+        ${voll('contrib') ? quadrat('contrib', html`<${ContribCard} d=${d} contrib=${contrib} />`) : null}
+        ${klein('hints') ? kachel('hints') : null}
+        ${voll('hints') ? quadrat('hints', html`<${Inline} comp=${HintsCard} d=${d} />`) : null}
         ${showEvening ? html`<section class="card row between">
-          <div class="grow"><h3>Abendcheck</h3><p class="small muted">Was heute war, in etwa 30 Sekunden.</p></div>
+          <div class="grow"><h3>Abendcheck</h3><p class="small muted">Was heute war, in etwa 30 Sekunden. Am besten kurz vor dem Schlafen – was danach noch passiert, steht sonst nicht drin.</p></div>
           <button class="btn primary small" onClick=${() => openCheck('evening', state.today)}>Starten</button>
         </section>` : null}
-        ${vis('night') ? html`<${NightCard} d=${d} prev=${prev} onNight=${setOpenNight} />` : null}
-        ${vis('sleep') && d.sleep ? html`<${SleepCard} d=${d} onNight=${setOpenNight} />` : null}
-        ${vis('detect') ? html`<${DetectCard} date=${date} />` : null}
-        ${vis('workouts') ? html`<${WorkoutsCard} onOpen=${setOpenWk} Card=${Card} />` : null}
-        ${vis('load') ? html`<${LoadCard} d=${d} date=${date} onOpen=${setOpenWk} />` : null}
-        ${vis('environment') ? html`<${Inline} comp=${Environment} date=${date} />` : null}
+        ${klein('daily') ? kachel('daily') : null}
+        ${voll('daily') ? quadrat('daily', html`<${DailyCard} d=${d} onOpen=${setOpenDay} />`) : null}
+        ${klein('night') ? kachel('night') : null}
+        ${voll('night') ? quadrat('night', html`<${NightCard} d=${d} prev=${prev} onNight=${setOpenNight} />`) : null}
+        ${klein('sleep') && d.sleep ? kachel('sleep') : null}
+        ${voll('sleep') && d.sleep ? quadrat('sleep', html`<${SleepCard} d=${d} onNight=${setOpenNight} />`) : null}
+        ${klein('detect') ? kachel('detect') : null}
+        ${voll('detect') ? quadrat('detect', html`<${DetectCard} date=${date} />`) : null}
+        ${klein('workouts') ? kachel('workouts') : null}
+        ${voll('workouts') ? quadrat('workouts', html`<${WorkoutsCard} onOpen=${setOpenWk} Card=${Card} />`) : null}
+        ${klein('load') ? kachel('load') : null}
+        ${voll('load') ? quadrat('load', html`<${LoadCard} d=${d} date=${date} onOpen=${setOpenWk} />`) : null}
+        ${klein('environment') ? kachel('environment') : null}
+        ${voll('environment') ? quadrat('environment', html`<${Inline} comp=${Environment} date=${date} />`) : null}
       ` : null}
       ${hasAny && !d ? html`<section class="card"><p class="muted">Für diesen Tag gibt es keine Daten.</p></section>` : null}
       ${openWk ? html`<${WorkoutSheet} item=${openWk} date=${openWk.date || date} onClose=${() => setOpenWk(null)} />` : null}
+      ${openDay ? html`<${DaySheet} date=${openDay} onClose=${() => setOpenDay(null)} />` : null}
       ${openNight ? html`<${NightSheet} date=${date} metric=${openNight} onClose=${() => setOpenNight(null)} />` : null}
     </main>`;
 }

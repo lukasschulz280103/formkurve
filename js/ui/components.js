@@ -103,7 +103,7 @@ export function Contributions({ items, max = 25 }) {
       const w = (Math.abs(v) / max) * 50;
       const style = v >= 0 ? `left:50%;width:${w}%;border-radius:0 4px 4px 0` : `right:50%;width:${w}%;border-radius:4px 0 0 4px`;
       return html`
-        <div class="lbl" title=${detail || ''}>${label}</div>
+        <div class="lbl" title=${detail || ''}>${label}${detail ? html` <span class="tiny muted">${detail}</span>` : null}</div>
         <div style="position:relative;height:18px" aria-hidden="true">
           <div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--axis)"></div>
           <div style=${`position:absolute;top:4px;height:10px;${style};background:${v >= 0 ? 'var(--pos)' : 'var(--neg)'}`}></div>
@@ -131,9 +131,10 @@ export function Segmented({ options, value, onChange, label }) {
   </div>`;
 }
 
-export function Switch({ id, checked, onChange, label }) {
-  return html`<label class="switch">
-    <input id=${id} type="checkbox" checked=${checked} onChange=${(e) => onChange(e.currentTarget.checked)} aria-label=${label} />
+export function Switch({ id, checked, onChange, label, disabled = false }) {
+  return html`<label class=${`switch${disabled ? ' aus' : ''}`}>
+    <input id=${id} type="checkbox" checked=${checked} disabled=${disabled || null}
+      onChange=${(e) => onChange(e.currentTarget.checked)} aria-label=${label} />
     <span></span>
   </label>`;
 }

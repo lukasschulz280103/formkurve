@@ -80,6 +80,11 @@ class IdbStore {
     return keys.map((k, i) => [k, values[i]]);
   }
 
+  /** Nur die Schlüssel – für Bilder, die man nicht alle in den Speicher laden will. */
+  keys(store) {
+    return req2p(this.tx(store).getAllKeys());
+  }
+
   clear(store) {
     return req2p(this.tx(store, 'readwrite').clear());
   }
@@ -119,6 +124,10 @@ class MemStore {
 
   async entries(store) {
     return [...this.data[store].entries()];
+  }
+
+  async keys(store) {
+    return [...this.data[store].keys()];
   }
 
   async clear(store) {

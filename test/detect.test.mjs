@@ -36,6 +36,20 @@ function tag({ from = 18, to = 19, hr = 150, ruhe = 60, stepsPerHour = 300 } = {
   return indexOf(s);
 }
 
+
+/** Ein Tag mit zwei Abschnitten: morgens und abends. */
+function zweiAbschnitte({ a = { from: 8, to: 8.42, hr: 112 }, b = { from: 19, to: 19.75, hr: 155 } } = {}) {
+  const s = [];
+  for (let m = 0; m < 24 * 60; m += 5) {
+    const t = at(0) + m * 60000;
+    const h = m / 60;
+    const inA = h >= a.from && h < a.to;
+    const inB = h >= b.from && h < b.to;
+    s.push({ type: 'hr', t, e: t, v: inA ? a.hr + (m % 3) : inB ? b.hr + (m % 3) : 58 + (m % 4), src: 'Zepp' });
+  }
+  return indexOf(s);
+}
+
 test('Erkennt einen längeren Abschnitt mit erhöhtem Puls', () => {
   const index = tag({ from: 18, to: 19.25, hr: 150 });
   const list = findSessions({ index, date: DAY, rhr: 60, hrMax: 190, p: P });
@@ -119,4 +133,82 @@ test('Sportarten bleiben mit der groben Klasse verträglich', () => {
   for (const s of Object.values(SPORT)) {
     for (const k of ['hr', 'dur', 'spm', 'hour']) assert.ok(Number.isFinite(s[k]), `${s.id}.${k}`);
   }
+});
+
+// ---------- Aus „kein Sport“ lernen ----------
+
+test('Abgelehnte Abschnitte werden Gegenbeispiele', async () => {
+  const { emptyModel, learnNegative, notSportScore } = await import('../js/model/detect.js');
+  const pendeln = { hr: 108, dur: 22, spm: 95, hour: 8.2 };
+  let m = emptyModel();
+  assert.equal(notSportScore(m, pendeln), 0, 'ohne Gegenbeispiele keine Meinung');
+  m = learnNegative(m, pendeln);
+  assert.equal(m.nicht.length, 1);
+  assert.equal(m.nNicht, 1);
+  // Derselbe Weg am nächsten Tag: sieht genauso aus
+  const score1 = notSportScore(m, { hr: 110, dur: 24, spm: 92, hour: 8.0 });
+  // Ein echtes Lauftraining am Abend: sieht anders aus
+  const score2 = notSportScore(m, { hr: 158, dur: 45, spm: 165, hour: 19 });
+  assert.ok(score1 > score2 * 3, `ähnlich ${score1.toFixed(2)} gegen anders ${score2.toFixed(2)}`);
+});
+
+test('Wenige Gegenbeispiele wiegen weniger als viele', async () => {
+  const { emptyModel, learnNegative, notSportScore } = await import('../js/model/detect.js');
+  const f = { hr: 105, dur: 20, spm: 90, hour: 8 };
+  const eins = learnNegative(emptyModel(), f);
+  let viele = emptyModel();
+  for (const h of [7.5, 8, 8.5, 17.5, 18, 18.5]) viele = learnNegative(viele, { ...f, hour: h });
+  assert.ok(notSportScore(viele, f) > notSportScore(eins, f));
+  assert.ok(notSportScore(viele, f) > 0.9);
+});
+
+test('Fast gleiche Ablehnungen füllen das Gedächtnis nicht zu', async () => {
+  const { emptyModel, learnNegative } = await import('../js/model/detect.js');
+  let m = emptyModel();
+  for (let i = 0; i < 30; i++) m = learnNegative(m, { hr: 105, dur: 20, spm: 90, hour: 8 });
+  assert.equal(m.nicht.length, 1, 'dasselbe Muster bleibt ein Gegenbeispiel');
+  assert.equal(m.nNicht, 30, 'gezählt wird trotzdem');
+});
+
+test('Nach gelernten Gegenbeispielen fragt die Erkennung nicht mehr', async () => {
+  const { emptyModel, learnNegative, sessionSuggestions, silentCount } = await import('../js/model/detect.js');
+  const { mergeSettings } = await import('../js/core/config.js');
+  const settings = mergeSettings();
+  // Ein Abschnitt am Morgen (Pendeln) und einer am Abend (Training)
+  const index = zweiAbschnitte();
+  const args = { index, date: DAY, rhr: 50, hrMax: 190, known: [], sleep: null, settings };
+  const ohne = sessionSuggestions({ ...args, model: emptyModel() });
+  assert.equal(ohne.length, 2, 'erst werden beide gefragt');
+
+  let m = emptyModel();
+  for (const h of [8, 8.1, 7.9, 8.2, 8.05, 7.95]) {
+    m = learnNegative(m, { hr: 112, dur: 25, spm: ohne[0].spm ?? null, hour: h });
+  }
+  const danach = sessionSuggestions({ ...args, model: m });
+  assert.equal(danach.length, 1, 'der Morgenabschnitt wird nicht mehr gefragt');
+  assert.ok(danach[0].avgHr > 140, 'das Training schon');
+  assert.equal(danach[0].stillCount, 1, 'die Karte sagt, wie viele still blieben');
+  assert.equal(silentCount({ ...args, model: m }), 1);
+});
+
+test('Ein Hinweis kommt, bevor ganz geschwiegen wird', async () => {
+  const { emptyModel, learnNegative, sessionSuggestions } = await import('../js/model/detect.js');
+  const { mergeSettings } = await import('../js/core/config.js');
+  const settings = mergeSettings();
+  const index = zweiAbschnitte({ b: { from: 19, to: 19.05, hr: 60 } });
+  let m = learnNegative(emptyModel(), { hr: 120, dur: 30, spm: null, hour: 9.5 });
+  m = learnNegative(m, { hr: 118, dur: 28, spm: null, hour: 10.5 });
+  const liste = sessionSuggestions({ index, date: DAY, rhr: 50, hrMax: 190, known: [], sleep: null, settings, model: m });
+  assert.equal(liste.length, 1);
+  assert.ok(liste[0].nicht > 0 && liste[0].nicht < 0.78, `Zwischenwert, ist ${liste[0].nicht}`);
+});
+
+test('Gegenbeispiele lassen sich verwerfen', async () => {
+  const { emptyModel, learnNegative, forgetNegatives, notSportScore } = await import('../js/model/detect.js');
+  const f = { hr: 105, dur: 20, spm: 90, hour: 8 };
+  let m = emptyModel();
+  for (let i = 0; i < 6; i++) m = learnNegative(m, { ...f, hour: 7 + i });
+  m = forgetNegatives(m);
+  assert.equal(notSportScore(m, f), 0);
+  assert.equal(m.nicht.length, 0);
 });

@@ -9,6 +9,10 @@ import {
   fitnessInput, ewmaAlpha, formScore,
 } from './scores.js';
 import { exclusionReason, subjectiveZ, trainingFromSurvey } from '../survey/engine.js';
+import { surveyTiming } from '../survey/timing.js';
+import { dayLoad } from './load.js';
+import { stressSeries, stressSummary } from './stress.js';
+import { caffeineStats } from './caffeine.js';
 import { daySummary, withJournal } from '../journal/journal.js';
 import { lifestyleAdjust } from './lifestyle.js';
 import { applyPatches } from '../journal/sessions.js';
@@ -88,16 +92,17 @@ function nightly(index, date, sleep, settings) {
   return out;
 }
 
-function dailyActivity(index, workoutsByDay, date, rhrRef, hrMax, p, jrec = null) {
+function dailyActivity(index, workoutsByDay, date, rhrRef, hrMax, p, jrec = null, sex = 'm') {
   const out = {};
   const hr = index.picked('hr', date);
+  const steps = index.picked('steps', date);
   if (hr?.t?.length) {
     const { zones, covered } = zoneMinutes(hr.t, hr.e, hr.v, { rhr: rhrRef, hrMax, gapCapMin: p.gapCapMin, edges: p.zoneEdges });
     out.zones = zones;
     out.hrCoverageMin = covered;
+    // Zonen-TRIMP bleibt für die Sprache eines einzelnen Trainings erhalten
     out.trimp = edwardsTrimp(zones);
   }
-  const steps = index.picked('steps', date);
   if (steps?.v?.length) out.steps = steps.v.reduce((s, x) => s + x, 0);
   const energy = index.picked('energy', date);
   if (energy?.v?.length) out.energy = energy.v.reduce((s, x) => s + x, 0);
@@ -121,6 +126,21 @@ function dailyActivity(index, workoutsByDay, date, rhrRef, hrMax, p, jrec = null
     out.stressTrimp = Math.round(stressTrimp * 10) / 10;
     out.trimp = Math.max(0, out.trimp - stressTrimp);
   }
+
+  // Tageslast: jeder Schlag über der Ruheschwelle zählt, nicht erst ab Zone 1.
+  // Als Stress markierte Abschnitte werden mit ihrem eigenen Lastanteil abgezogen.
+  let abzug = 0;
+  for (const w of out.workouts) {
+    if (!w.stress) continue;
+    const win = index.window('hr', w.t, w.e);
+    if (!win.t.length) continue;
+    abzug += dayLoad({ hr: win, rhr: rhrRef, hrMax, sex, p }).loadHr;
+  }
+  const dl = dayLoad({ hr, steps, rhr: rhrRef, hrMax, sex, p, abzug: [abzug] });
+  out.loadHr = Math.round(dl.loadHr * 10) / 10;
+  out.loadSteps = Math.round(dl.loadSteps * 10) / 10;
+  out.loadAbzug = Math.round(dl.abzug * 10) / 10;
+  out.loadRaw = Math.round(dl.load * 10) / 10;
   return out;
 }
 
@@ -179,7 +199,7 @@ export function computeAll({ index, workouts = [], survey = new Map(), journal =
       ...night,
       excluded: exclusionReason(survey, date),
       survey: rec || null,
-      journal: daySummary(journal.get(date)),
+      journal: daySummary(journal.get(date), date),
       context: context.get(date) || null,
     });
   }
@@ -217,7 +237,7 @@ export function computeAll({ index, workouts = [], survey = new Map(), journal =
   for (const date of dates) {
     const d = days.get(date);
     const rhrRef = d.base.rhr?.median ?? globalRhr;
-    Object.assign(d, dailyActivity(index, workoutsByDay, date, rhrRef, hrMax, m.strain, journal.get(date) || null));
+    Object.assign(d, dailyActivity(index, workoutsByDay, date, rhrRef, hrMax, m.strain, journal.get(date) || null, settings.profile?.sex));
     // Abendcheck plus Logbuch: was im Logbuch steht, gilt (Training, Koffein, Wasser)
     d.answers = withJournal(d.survey?.a, journal.get(date), d.workouts);
     const tr = trainingFromSurvey(d.answers);
@@ -234,11 +254,34 @@ export function computeAll({ index, workouts = [], survey = new Map(), journal =
     }
     d.strengthLoad = strength;
     d.strengthMin = strengthMin;
-    const hasLoadData = isNum(d.trimp) || strength > 0;
-    d.load = hasLoadData ? (d.trimp || 0) + strength : null;
+    // Tageslast aus dem Pulsverlauf (jeder Schlag über Ruhe zählt) plus Kraftzuschlag.
+    // `loadRaw` kommt aus model/load.js, `trimp` bleibt die Zonensprache fürs Training.
+    const hasLoadData = isNum(d.loadRaw) || isNum(d.trimp) || strength > 0;
+    d.load = hasLoadData ? (d.loadRaw ?? d.trimp ?? 0) + strength : null;
     d.strain = strainFromLoad(d.load, m.strain.k);
     d.strainPartial = date === today;
     d.activeMin = d.zones ? d.zones[2] + d.zones[3] + 2 * (d.zones[4] + d.zones[5]) + 0.5 * strengthMin : strengthMin ? 0.5 * strengthMin : null;
+
+    // Stresslevel über den Tag: Puls über Ruhe, bereinigt um Bewegung, mit HRV wenn da.
+    // Gespeichert wird nur die Zusammenfassung; den Verlauf holt die Anzeige bei Bedarf.
+    const hrB = index.picked('hr', date);
+    if (hrB?.t?.length && isNum(rhrRef) && isNum(hrMax)) {
+      const tagStart = dayStart(date);
+      const serie = stressSeries({
+        hr: hrB,
+        steps: index.picked('steps', date),
+        hrv: index.picked('hrv', date),
+        rhr: rhrRef,
+        hrMax,
+        from: tagStart,
+        to: tagStart + 86400000,
+        sleepWindow: d.window || null,
+        workouts: d.workouts || null,
+        baseHrv: d.base?.lnHrv ? { median: Math.exp(d.base.lnHrv.median), mad: d.base.lnHrv.mad } : null,
+        p: m.stress,
+      });
+      d.stress = stressSummary(serie, m.stress);
+    }
   }
 
   // 4) Scores der Reihe nach
@@ -293,10 +336,32 @@ export function computeAll({ index, workouts = [], survey = new Map(), journal =
       d.sleepParts = {};
     }
 
+    // Wann der Morgencheck ausgefüllt wurde: Abstand zum Aufwachen dieser Nacht.
+    // Die Abendseite braucht die Einschlafzeit der *nächsten* Nacht und kommt darum
+    // weiter unten in einem eigenen Durchgang.
+    const tp = m.recovery.timing;
+    d.timing = surveyTiming({
+      rec: d.survey,
+      wake: d.sleep?.wake ?? (d.window ? d.window[1] : null),
+      sleepOnset: null,
+      p: tp,
+    });
+
+    // Koffein des Vortags gegen das Einschlafen dieser Nacht: Dosis und Abstand in einer Zahl
+    const lp = m.form.lifestyle;
+    const jVor = journal.get(addDays(date, -1));
+    d.caffeinePrev = caffeineStats({
+      entries: daySummary(jVor, addDays(date, -1))?.caffeineList,
+      wake: prev(1)?.sleep?.wake ?? null,
+      sleepOnset: d.sleep?.onset ?? null,
+      halfLifeH: lp.halfLifeH,
+    });
+
     // Recovery
     d.z.sleep = sleepZ(d.sleepScore, m.recovery);
     d.z.vital = vitalZ({ temp: d.z.temp, resp: d.z.resp, spo2: d.z.spo2 });
     d.z.subj = subjectiveZ(d.survey?.a);
+    d.z.subjW = tp?.on === false ? 1 : d.timing.subjWeight;
     const rec = recoveryScore(d.z, m.recovery);
     d.recovery = rec.score;
     d.recoveryRaw = rec.raw;
@@ -361,6 +426,28 @@ export function computeAll({ index, workouts = [], survey = new Map(), journal =
     d.form = isNum(fs.score) ? Math.max(0, Math.min(100, fs.score + d.lifestyle.delta)) : fs.score;
     d.rEff = fs.rEff;
     d.sEff = fs.sEff;
+  }
+
+  // Abendseite: braucht die Einschlafzeit der folgenden Nacht, also erst jetzt.
+  // Das Koffein *dieses* Tages wirkt auf die Nacht, die ihm folgt.
+  for (const date of dates) {
+    const d = days.get(date);
+    const naechste = days.get(addDays(date, 1));
+    const onset = naechste?.sleep?.onset ?? null;
+    d.caffeine = caffeineStats({
+      entries: daySummary(journal.get(date), date)?.caffeineList,
+      wake: d.sleep?.wake ?? null,
+      sleepOnset: onset,
+      halfLifeH: m.form.lifestyle.halfLifeH,
+    });
+    if (onset) {
+      d.timing = surveyTiming({
+        rec: d.survey,
+        wake: d.sleep?.wake ?? (d.window ? d.window[1] : null),
+        sleepOnset: onset,
+        p: m.recovery.timing,
+      });
+    }
   }
 
   for (const date of dates) {

@@ -1,7 +1,7 @@
 // Unterseiten im Reiter „Profil“: Konto, Daten importieren, Körperdaten, Umwelt, Einstellungen, Backup, Über Formkurve.
-import { html, useState, useRef } from '../vendor/preact-htm.js';
+import { html, useState, useRef, useEffect } from '../vendor/preact-htm.js';
 import { APP_VERSION } from '../version.js';
-import { state, update, importShortcutText, importHealthExport, saveSettings, refreshContext, useCurrentLocation, leaveDemo, resetDemo, toast, recompute, signOut, deleteCurrentAccount, accounts, linkOnline, runSync, onlineReauth, onlineUnlink, onlineDelete, renewRecovery, wipeAllData } from './state.js';
+import { navigate, state, update, sharePool, withdrawPool, loadPoolModel, poolModelNow, importShortcutText, importHealthExport, saveSettings, refreshContext, useCurrentLocation, leaveDemo, resetDemo, toast, recompute, signOut, deleteCurrentAccount, accounts, linkOnline, runSync, onlineReauth, onlineUnlink, onlineDelete, renewRecovery, wipeAllData } from './state.js';
 import { InfoButton } from './info.js';
 import { ProfileFields, Avatar, PasswordField, validEmail } from './auth.js';
 import { syncConfig, configSource, parseFirebaseConfig, saveDeviceConfig, clearDeviceConfig, configFileContent, FIRESTORE_RULES } from '../sync/config.js';
@@ -16,9 +16,14 @@ import { dataReport, rejectText } from '../model/coverage.js';
 import { TimeChart } from './charts.js';
 import { isNum, mean } from '../core/stats.js';
 import { addDays, todayKey } from '../core/time.js';
-import { HOME_CARDS, cardOn, withCard, emptyCards } from './cards.js';
+import { HOME_CARDS, CARD_SIZES, cardOn, withCard, cardSize, withCardSize, emptyCards } from './cards.js';
 import { PARAMS, DEFAULTS, getPath, setPath, hrMaxOf, clone, ageOf, bmiOf } from '../core/config.js';
 import { searchPlace, ATTRIBUTION } from '../context/weather.js';
+import { buildBackupZip, readBackup, backupSummary } from '../data/backup.js';
+import { startTour } from './tour.js';
+import { contribution, contributionSummary, MIN_N, MIN_SOURCES } from '../model/pool.js';
+import { forgetNegatives } from '../model/detect.js';
+import { sportLabel } from '../model/sports.js';
 
 const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const EXAMPLE = 'Herzfrequenz;2026-10-26T03:12:00+01:00;2026-10-26T03:12:00+01:00;54;count/min;Zepp';
@@ -366,11 +371,11 @@ function WeightLog() {
   return html`<section class="card" aria-labelledby="h-weight">
     <div class="card-head"><h2 id="h-weight">Gewicht</h2>${letzte ? html`<span class="tiny muted">zuletzt ${dateShort(letzte.date)}</span>` : null}</div>
     <form class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end" onSubmit=${speichern}>
-      <label class="grow" style="min-width:120px">Gewicht
+      <label class="grow field-label" style="min-width:120px">Gewicht
         <input id="w-kg" class="field" type="text" inputmode="decimal" autocomplete="off" placeholder=${letzte ? num(letzte.kg, 1) : '78,0'}
           value=${kg} onInput=${(e) => setKg(e.currentTarget.value)} />
       </label>
-      <label style="min-width:140px">Tag
+      <label class="field-label" style="min-width:140px">Tag
         <input id="w-day" class="field" type="date" max=${todayKey()} value=${day} onInput=${(e) => setDay(e.currentTarget.value)} />
       </label>
       <button class="btn primary" type="submit" disabled=${busy}>Eintragen</button>
@@ -419,7 +424,7 @@ function HomeCards() {
   };
   return html`<section class="card" aria-labelledby="h-cards">
     <div class="card-head"><h2 id="h-cards">Karten auf „Heute“</h2></div>
-    <p class="small ink2" style="margin-bottom:8px">Was du nicht brauchst, blendest du hier aus. Die Tagesform und die Karten für Import, Check-in und Frühwarnungen bleiben immer.</p>
+    <p class="small ink2" style="margin-bottom:8px">Was du nicht brauchst, blendest du hier aus. Mit der Größe bestimmst du, wie viel Platz eine Karte bekommt: <b>klein</b> ist ein Quadrat über die halbe Breite und zeigt nur den wichtigsten Wert, <b>mittel</b> dasselbe über die ganze Breite, <b>groß</b> ein Quadrat über die ganze Breite, <b>voll</b> die gewohnte Karte. Zwei kleine Kacheln stehen nebeneinander. Die Tagesform und die Karten für Import, Check-in und Frühwarnungen bleiben immer.</p>
     ${offen.length ? html`<div class="banner" style="margin-bottom:10px">
       <${Icon} name="info" size=${18} />
       <div class="grow stack-s">
@@ -432,6 +437,13 @@ function HomeCards() {
         <span class="t">${c.label}</span>
         <${Switch} id=${`card-${c.id}`} label=${c.label} checked=${cardOn(s, c.id)} onChange=${(v) => saveSettings(withCard(s, c.id, v))} />
         <span class="d">${c.hint}${leer.has(c.id) ? ' · Zurzeit ohne Daten.' : ''}</span>
+        ${cardOn(s, c.id) ? html`<div class="sizepick" role="group" aria-label=${`Größe von „${c.label}“`}>
+          ${CARD_SIZES.map((g) => html`<button type="button" key=${g.id}
+            class=${`chip tiny${cardSize(s, c.id) === g.id ? ' on' : ''}`}
+            aria-pressed=${cardSize(s, c.id) === g.id ? 'true' : 'false'} title=${g.hint}
+            onClick=${() => saveSettings(withCardSize(s, c.id, g.id))}>
+            <span class=${`sizeicon s-${g.id}`} aria-hidden="true"></span>${g.label}</button>`)}
+        </div>` : null}
       </div>`)}
     </div>
   </section>`;
@@ -441,7 +453,8 @@ function Preferences() {
   const s = state.repo.settings;
   const set = (path, v) => saveSettings(setPath(s, path, v));
   return html`<section class="card">
-    <div class="card-head"><h2>Anzeige und Check-in</h2></div>
+    <div class="card-head"><h2>Anzeige und Check-in</h2>
+      <button type="button" class="btn small ghost" onClick=${() => { navigate('heute'); startTour(); }}>Rundgang starten</button></div>
     <div class="list">
       <div class="list-row"><span class="t">Erscheinungsbild</span><span></span>
         <div style="grid-column:1 / -1"><${Segmented} label="Erscheinungsbild" value=${s.display.theme} onChange=${(v) => set('display.theme', v)} options=${[{ value: 'auto', label: 'Auto' }, { value: 'dark', label: 'Dunkel' }, { value: 'light', label: 'Hell' }]} /></div></div>
@@ -707,6 +720,7 @@ function Online() {
     return html`<section class="card stack">
       ${head}
       <p class="small ink2">Verbinde dieses Konto mit E-Mail und Passwort. Alles wird auf diesem Gerät verschlüsselt und dann hochgeladen; der Server sieht nur unlesbare Blöcke. Weitere Geräte melden sich mit E-Mail, Passwort und einmal deinem Wiederherstellungscode an.</p>
+      <p class="small ink2">Hochgeladen wird der ganze Bestand: Messwerte aller Tage, Trainings mit deinen Änderungen, Notizen und Bildern, Check-in-Antworten, Logbuch, Umweltdaten und Einstellungen. Am PC steht danach dasselbe wie hier. Beim ersten Mal kann das ein paar Minuten dauern – die App zeigt den Fortschritt.</p>
       ${mode === 'link' ? html`<form class="stack" onSubmit=${(e) => { e.preventDefault(); if (pw !== pw2) return setErr('Die beiden Passwörter stimmen nicht überein.'); run(() => linkOnline(email, pw)); }}>
         <label class="field-label" for="d-email">E-Mail<input id="d-email" class="field" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" value=${email} onInput=${(e) => setEmail(e.currentTarget.value)} /></label>
         <${PasswordField} id="d-pw" label="Passwort (mindestens 8 Zeichen)" value=${pw} onInput=${setPw} autoComplete="new-password" />
@@ -746,8 +760,30 @@ function Online() {
       <button class="btn small ghost" onClick=${() => setMode('unlink')}>Verbindung lösen</button>
       <button class="btn small danger" onClick=${() => setMode('delete')}>Online-Konto löschen</button>
     </div>`}
-    <p class="tiny muted">Neues Gerät: dort „Mit Online-Konto anmelden“, dann E-Mail, Passwort und einmal der Wiederherstellungscode. Umweltdaten lädt jedes Gerät selbst.</p>
+    <${SyncScope} />
+    <p class="tiny muted">Neues Gerät: dort „Mit Online-Konto anmelden“, dann E-Mail, Passwort und einmal der Wiederherstellungscode. Danach holt es sich alles – auch rückwirkend.</p>
   </section>`;
+}
+
+/** Was das Konto abgleicht. Das meiste immer, zwei Dinge auf Wunsch. */
+function SyncScope() {
+  const s = state.repo.settings;
+  const set = async (k, v) => {
+    await saveSettings({ ...s, sync: { ...s.sync, [k]: v } });
+    update({ version: state.version + 1 });
+  };
+  return html`<details class="disclose">
+    <summary>Was abgeglichen wird <${Icon} name="down" size=${18} /></summary>
+    <p class="small muted" style="margin:8px 0">Messwerte, Trainings samt deinen Änderungen, Check-in-Antworten, Logbuch und Einstellungen gehen immer mit – verschlüsselt, der Server sieht nur Blöcke. Zwei Dinge kannst du zurückhalten:</p>
+    <div class="list">
+      <div class="list-row"><span class="t">Bilder zu Trainings</span>
+        <${Switch} id="sy-fotos" label="Bilder abgleichen" checked=${s.sync?.photos !== false} onChange=${(v) => set('photos', v)} />
+        <span class="d">Jedes Bild wird einmal übertragen und liegt dann auf allen Geräten. Aus: die Bilder bleiben nur hier (und in der Sicherung).</span></div>
+      <div class="list-row"><span class="t">Umweltdaten</span>
+        <${Switch} id="sy-umwelt" label="Umweltdaten abgleichen" checked=${s.sync?.context !== false} onChange=${(v) => set('context', v)} />
+        <span class="d">Wetter, Feinstaub und Pollen je Tag. Aus: jedes Gerät holt sie selbst – sinnvoll, wenn die Geräte an verschiedenen Orten stehen.</span></div>
+    </div>
+  </details>`;
 }
 
 function ModelParams() {
@@ -777,12 +813,10 @@ function ModelParams() {
   </details>`;
 }
 
-async function downloadJson(obj, name) {
-  const text = JSON.stringify(obj);
-  const file = new File([text], name, { type: 'application/json' });
+async function downloadFile(file) {
   try {
     if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: name });
+      await navigator.share({ files: [file], title: file.name });
       return true;
     }
   } catch (e) {
@@ -791,7 +825,7 @@ async function downloadJson(obj, name) {
   const url = URL.createObjectURL(file);
   const a = document.createElement('a');
   a.href = url;
-  a.download = name;
+  a.download = file.name;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -800,33 +834,55 @@ async function downloadJson(obj, name) {
 }
 
 function Backup() {
-  const [raw, setRaw] = useState(false);
+  const [raw, setRaw] = useState(true);
+  const [fotos, setFotos] = useState(true);
   const [confirm, setConfirm] = useState('');
   const [asking, setAsking] = useState(false);
+  const [found, setFound] = useState(null);
   const fileRef = useRef(null);
   const exportNow = async () => {
     try {
-      const obj = await state.repo.exportBackup({ includeRaw: raw });
-      const ok = await downloadJson(obj, `formkurve-backup-${state.today}.json`);
+      update({ busy: 'Sicherung wird gepackt …' });
+      const { bytes, bilder } = await buildBackupZip(state.repo, { includeRaw: raw, includePhotos: fotos });
+      const name = `formkurve-${state.today}.zip`;
+      const ok = await downloadFile(new File([bytes], name, { type: 'application/zip' }));
       if (ok && !state.demo) {
         await state.repo.noteBackup();
         update({ version: state.version + 1 });
       }
-    } catch {
-      toast('Download hier nicht möglich', 'error');
+      if (ok) toast(`Sicherung gepackt${bilder ? `, ${bilder} ${bilder === 1 ? 'Bild' : 'Bilder'} dabei` : ''}`);
+    } catch (e) {
+      toast(e.message || 'Download hier nicht möglich', 'error');
+    } finally {
+      update({ busy: null });
     }
   };
-  const importNow = async (e) => {
+  const pick = async (e) => {
     const f = e.currentTarget.files?.[0];
     e.currentTarget.value = '';
     if (!f) return;
     try {
-      update({ busy: 'Backup wird geladen …' });
-      await state.repo.importBackup(JSON.parse(await f.text()));
-      recompute();
-      toast('Backup geladen');
+      update({ busy: 'Sicherung wird gelesen …' });
+      const { data, photos } = await readBackup(f);
+      if (data?.app !== 'formkurve') throw new Error('Das ist keine Formkurve-Sicherung.');
+      setFound({ data, photos, info: backupSummary(data, photos), name: f.name });
     } catch (x) {
-      toast(x.message || 'Backup ungültig', 'error');
+      toast(x.message || 'Sicherung ungültig', 'error');
+    } finally {
+      update({ busy: null });
+    }
+  };
+  const loadNow = async () => {
+    const { data, photos } = found;
+    setFound(null);
+    try {
+      update({ busy: 'Sicherung wird geladen …' });
+      await state.repo.importBackup(data);
+      if (photos.length) await state.repo.putPhotos(photos);
+      recompute();
+      toast('Sicherung geladen');
+    } catch (x) {
+      toast(x.message || 'Sicherung ungültig', 'error');
     } finally {
       update({ busy: null });
     }
@@ -843,18 +899,28 @@ function Backup() {
     }
   };
   const last = state.repo.meta.lastBackup;
+  const i = found?.info;
   return html`<section class="card" id="backup">
     <div class="card-head"><h2>Backup</h2>${last ? html`<span class="tiny muted">zuletzt ${ago(last)}</span>` : null}</div>
-    <p class="small muted" style="margin-bottom:10px">${linked ? 'Dein Online-Konto hält die Daten auf allen Geräten aktuell. Ein Backup ist eine zusätzliche Kopie als Datei.' : 'Deine Antworten aus den Checks und dein Logbuch gibt es nur hier. Messwerte lassen sich jederzeit neu aus Apple Health holen.'}</p>
+    <p class="small muted" style="margin-bottom:10px">Eine ZIP-Datei mit allem: Einstellungen, Check-ins, Logbuch, Trainings samt Notizen und Bildern, Umweltdaten und – wenn du magst – den Messwerten. Damit lässt sich die App auf einem anderen Gerät vollständig weiterführen.${linked ? ' Dein Online-Konto hält die Geräte ohnehin aktuell; die Datei ist die Kopie für die Hand.' : ''}</p>
     <div class="list">
-      <div class="list-row"><span class="t">Messwerte einschließen</span><${Switch} id="raw" label="Messwerte einschließen" checked=${raw} onChange=${setRaw} /><span class="d">Macht die Datei deutlich größer.</span></div>
+      <div class="list-row"><span class="t">Messwerte einschließen</span><${Switch} id="raw" label="Messwerte einschließen" checked=${raw} onChange=${setRaw} /><span class="d">Puls, HRV, Schlaf, Schritte. Macht die Datei größer, ist aber nötig, wenn du am anderen Gerät nicht neu aus Apple Health importieren willst.</span></div>
+      <div class="list-row"><span class="t">Bilder einschließen</span><${Switch} id="fotos" label="Bilder einschließen" checked=${fotos} onChange=${setFotos} /><span class="d">Die Fotos zu deinen Trainings liegen im Ordner „fotos“ der ZIP-Datei.</span></div>
     </div>
     ${state.preview ? html`<p class="small muted" style="margin-top:8px">In der Vorschau sind Downloads gesperrt.</p>` : null}
     <div class="row wrap" style="margin-top:10px">
-      <button class="btn small" disabled=${state.preview} onClick=${exportNow}><${Icon} name="import" size=${16} />Backup exportieren</button>
-      <button class="btn small ghost" onClick=${() => fileRef.current?.click()}><${Icon} name="file" size=${16} />Backup laden</button>
-      <input ref=${fileRef} type="file" accept=".json,application/json" hidden onChange=${importNow} />
+      <button class="btn small" disabled=${state.preview} onClick=${exportNow}><${Icon} name="import" size=${16} />Sicherung exportieren</button>
+      <button class="btn small ghost" onClick=${() => fileRef.current?.click()}><${Icon} name="file" size=${16} />Sicherung laden</button>
+      <input ref=${fileRef} type="file" accept=".zip,.json,application/zip,application/json" hidden onChange=${pick} />
     </div>
+    ${i ? html`<div class="confirm" style="margin-top:10px">
+      <b>${found.name} laden?</b>
+      <p class="small ink2">Darin stecken ${i.tage} ${i.tage === 1 ? 'Tag' : 'Tage'} mit Logbuch oder Check-in, ${i.workouts} ${i.workouts === 1 ? 'Training' : 'Trainings'}, ${i.fotos} ${i.fotos === 1 ? 'Bild' : 'Bilder'}${i.hatMesswerte ? `, Messwerte aus ${i.raw} Paketen` : ', keine Messwerte'}${i.exportedAt ? `. Erstellt am ${new Date(i.exportedAt).toLocaleDateString('de-DE')}` : ''}.</p>
+      <p class="small ink2">Vorhandene Tage werden zusammengeführt – neuere Einträge auf diesem Gerät bleiben erhalten.</p>
+      <div class="row"><button class="btn small primary" onClick=${loadNow}>Laden</button><button class="btn small ghost" onClick=${() => setFound(null)}>Abbrechen</button></div>
+    </div>` : null}
+    <hr class="divider" />
+    <${FhirExport} />
     <hr class="divider" />
     ${!asking ? html`<button class="btn small danger" onClick=${() => setAsking(true)}>Alle Daten löschen</button>` : html`<div class="confirm">
       <b>Wirklich alle ${state.demo ? 'Beispieldaten' : 'Daten'} löschen?</b>
@@ -863,6 +929,123 @@ function Backup() {
       <div class="row"><button class="btn small danger" disabled=${confirm.trim().toUpperCase() !== 'LÖSCHEN'} onClick=${wipe}>Endgültig löschen</button><button class="btn small ghost" onClick=${() => { setAsking(false); setConfirm(''); }}>Abbrechen</button></div>
     </div>`}
   </section>`;
+}
+
+/** Export in HL7 FHIR R4 – für Arzt, Klinik oder eine Studie. */
+function FhirExport() {
+  const [scores, setScores] = useState(true);
+  const [tage, setTage] = useState(90);
+  const [form, setForm] = useState('bundle');
+  const [busy, setBusy] = useState(false);
+  const res = state.results;
+  const vorhanden = res?.dates?.length || 0;
+  const raus = async () => {
+    setBusy(true);
+    try {
+      const { fhirBundle, fhirNdjson, validateBundle } = await import('../standards/fhir.js');
+      const dates = tage === 0 ? res.dates : res.dates.slice(-tage);
+      const days = dates.map((d) => res.days.get(d)).filter(Boolean);
+      const quellen = [...new Set([...state.repo.buckets.values()].map((b) => b.src))];
+      const bundle = fhirBundle({ settings: state.repo.settings, days, scores, quellen });
+      const fehler = validateBundle(bundle);
+      if (fehler.length) {
+        toast(`Export abgebrochen: ${fehler[0]}`, 'error');
+        return;
+      }
+      const ndjson = form === 'ndjson';
+      const text = ndjson ? fhirNdjson(bundle) : JSON.stringify(bundle, null, 1);
+      const name = `formkurve-fhir-${state.today}.${ndjson ? 'ndjson' : 'json'}`;
+      const ok = await downloadFile(new File([text], name, { type: ndjson ? 'application/fhir+ndjson' : 'application/fhir+json' }));
+      if (ok) toast(`${num(bundle.total)} Beobachtungen aus ${num(days.length)} Tagen`);
+    } catch (e) {
+      toast(e.message || 'Export hat nicht geklappt', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return html`<details class="disclose" id="fhir">
+    <summary>Export für Arzt oder Forschung (FHIR R4) <${Icon} name="down" size=${18} /></summary>
+    <p class="small muted" style="margin:8px 0">HL7 FHIR R4 ist das Format, in dem Praxen, Kliniken und Forschungsdatenbanken Messwerte austauschen; Einheiten nach UCUM, Codes nach LOINC. Herauskommt eine Datei, die ein beliebiger FHIR-Server einlesen kann – ohne dass jemand Formkurve kennen muss.</p>
+    <div class="list">
+      <div class="list-row"><span class="t">Zeitraum</span><span></span>
+        <div style="grid-column:1 / -1"><${Segmented} label="Zeitraum" value=${String(tage)} onChange=${(v) => setTage(Number(v))}
+          options=${[{ value: '30', label: '30 Tage' }, { value: '90', label: '90 Tage' }, { value: '365', label: '1 Jahr' }, { value: '0', label: 'alles' }]} /></div>
+        <span class="d">Vorhanden sind ${num(vorhanden)} Tage.</span></div>
+      <div class="list-row"><span class="t">Format</span><span></span>
+        <div style="grid-column:1 / -1"><${Segmented} label="Format" value=${form} onChange=${setForm}
+          options=${[{ value: 'bundle', label: 'Bundle (JSON)' }, { value: 'ndjson', label: 'NDJSON' }]} /></div>
+        <span class="d">Bundle ist eine Datei zum Hochladen, NDJSON das Zeilenformat für FHIR Bulk Data.</span></div>
+      <div class="list-row"><span class="t">Eigene Scores mitgeben</span>
+        <${Switch} id="fhir-scores" label="Scores mitgeben" checked=${scores} onChange=${setScores} />
+        <span class="d">Tagesform, Erholung, Schlafscore und Last sind Rechnungen dieser App, keine Messwerte. Sie bekommen deshalb eigene Codes und den Hinweis „berechnet“.</span></div>
+    </div>
+    <div class="row wrap" style="margin-top:10px">
+      <button class="btn small" disabled=${busy || state.preview || !vorhanden} onClick=${raus}><${Icon} name="import" size=${16} />FHIR-Datei exportieren</button>
+    </div>
+    <p class="tiny muted" style="margin-top:8px">Enthalten sind Messwerte, Schlaf, Trainings und – wenn der Schalter an ist – die Scores. <b>Nicht</b> enthalten: Tagebuch, Notizen, Orte, Bilder und Check-in-Antworten. Formkurve ist kein Medizinprodukt; das steht auch in der Datei.</p>
+    <hr class="divider" />
+    <${LaborSenden} scores=${scores} tage=${tage} />
+  </details>`;
+}
+
+/** Dieselben Daten direkt an das eigene Labor-Backend schicken. */
+function LaborSenden({ scores, tage }) {
+  const s = state.repo.settings;
+  const [url, setUrl] = useState(s.labor?.url || '');
+  const [token, setToken] = useState(s.labor?.token || '');
+  const [busy, setBusy] = useState(false);
+  const [stand, setStand] = useState(null);
+  const speichern = async (patch) => {
+    await saveSettings({ ...s, labor: { ...s.labor, ...patch } });
+    update({ version: state.version + 1 });
+  };
+  const senden = async () => {
+    const ziel = url.trim().replace(/\/$/, '');
+    if (!ziel || !token.trim()) {
+      toast('Adresse und Token fehlen', 'error');
+      return;
+    }
+    setBusy(true);
+    try {
+      await speichern({ url: ziel, token: token.trim() });
+      const { fhirBundle } = await import('../standards/fhir.js');
+      const res = state.results;
+      const dates = tage === 0 ? res.dates : res.dates.slice(-tage);
+      const days = dates.map((d) => res.days.get(d)).filter(Boolean);
+      const quellen = [...new Set([...state.repo.buckets.values()].map((b) => b.src))];
+      const bundle = fhirBundle({ settings: s, days, scores, quellen });
+      const antwort = await fetch(`${ziel}/fhir`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token.trim()}`, 'content-type': 'application/fhir+json' },
+        body: JSON.stringify(bundle),
+      });
+      const body = await antwort.json().catch(() => null);
+      if (!antwort.ok) throw new Error(body?.issue?.[0]?.diagnostics || `Der Server antwortet mit ${antwort.status}.`);
+      const text = body?.entry?.[0]?.response?.outcome?.issue?.[0]?.diagnostics || `${body?.total ?? 0} übernommen`;
+      setStand(text);
+      toast(`Ans Labor geschickt: ${text}`);
+    } catch (e) {
+      const text = /Failed to fetch|NetworkError/i.test(e.message)
+        ? 'Der Server war nicht erreichbar. Läuft er, und erlaubt er diese Adresse (CORS)?'
+        : e.message;
+      setStand(text);
+      toast(text, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return html`<div class="stack-s">
+    <span class="small"><b>An das eigene Labor-Backend schicken</b></span>
+    <p class="small muted" style="margin:0">Wer den Server aus <code>labor/</code> betreibt, schickt dieselben Daten direkt dorthin – dann liegt am PC alles beisammen und lässt sich mit SQL, Python oder einem FHIR-Werkzeug auswerten.</p>
+    <label class="field-label" for="lab-url">Adresse<input id="lab-url" class="field" type="url" inputmode="url" placeholder="http://localhost:8787" value=${url} onInput=${(e) => setUrl(e.currentTarget.value)} /></label>
+    <label class="field-label" for="lab-token">Token<input id="lab-token" class="field" type="password" placeholder="vom Server beim Anlegen der Person" value=${token} onInput=${(e) => setToken(e.currentTarget.value)} /></label>
+    <div class="row wrap">
+      <button class="btn small" disabled=${busy || state.preview} onClick=${senden}><${Icon} name="cloud" size=${16} />Jetzt schicken</button>
+      ${s.labor?.url ? html`<button class="btn small ghost" disabled=${busy} onClick=${() => { setUrl(''); setToken(''); speichern({ url: '', token: '' }); }}>Verbindung vergessen</button>` : null}
+    </div>
+    ${stand ? html`<p class="small ink2">${stand}</p>` : null}
+    <p class="tiny muted">Das Token liegt in den Einstellungen und wird mit ihnen abgeglichen – es gehört also auf einen Server, den nur du erreichst.</p>
+  </div>`;
 }
 
 // ---------- Unterseiten ----------
@@ -918,6 +1101,93 @@ export function EnvironmentPage() {
     </main>`;
 }
 
+
+/** Was die App gelernt hat – und ob daraus etwas anonym zurückfließen darf. */
+function Learning() {
+  const s = state.repo.settings;
+  const [pool, setPool] = useState(poolModelNow());
+  const [busy, setBusy] = useState(false);
+  const [fragen, setFragen] = useState(false);
+  useEffect(() => { loadPoolModel().then(setPool).catch(() => {}); }, []);
+  const gelernt = s.learned?.sport || {};
+  const arten = Object.entries(gelernt.byId || {}).filter(([, v]) => (v.n || 0) > 0);
+  const neg = gelernt.nicht?.length || 0;
+  const c = contribution(s.learned);
+  const info = contributionSummary(c);
+  const linked = Boolean(state.sync?.linked);
+
+  const set = async (k, v) => {
+    await saveSettings({ ...s, pool: { ...s.pool, [k]: v, asked: true } });
+    update({ version: state.version + 1 });
+  };
+  const teilen = async () => {
+    setFragen(false);
+    await set('share', true);
+    setBusy(true);
+    try {
+      const out = await sharePool({ force: true });
+      toast(out?.geteilt ? 'Beitrag abgegeben. Danke.' : 'Gespeichert. Abgegeben wird beim nächsten Abgleich.');
+      setPool(poolModelNow());
+    } catch (e) {
+      toast(e.message || 'Abgeben hat nicht geklappt', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const zurueckziehen = async () => {
+    setBusy(true);
+    try {
+      const weg = await withdrawPool();
+      await set('share', false);
+      toast(weg ? 'Beitrag gelöscht' : 'Es war nichts abgegeben');
+    } catch (e) {
+      toast(e.message || 'Zurückziehen hat nicht geklappt', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const vergessen = async () => {
+    await saveSettings({ ...s, learned: { ...s.learned, sport: forgetNegatives(gelernt), notSport: [] } });
+    update({ version: state.version + 1 });
+    toast('Abgelehnte Muster verworfen. Die App fragt wieder bei allem nach.');
+  };
+
+  return html`<section class="card stack" id="lernen">
+    <div class="card-head" style="margin-bottom:0"><h2>Was die App gelernt hat</h2></div>
+    <dl class="kv">
+      <dt>Sportarten</dt><dd class="small">${arten.length ? arten.map(([id, v]) => `${sportLabel(id)} (${v.n})`).join(', ') : 'noch nichts'}</dd>
+      <dt>Als „kein Sport“ abgelehnt</dt><dd class="small">${neg ? `${neg} ${neg === 1 ? 'Muster' : 'Muster'} aus ${num(gelernt.nNicht || neg)} Ablehnungen – ähnliche Abschnitte fragt die App nicht mehr` : 'noch nichts'}</dd>
+      ${pool?.beitraege ? html`<dt>Durchschnittsmodell</dt><dd class="small">aus ${num(pool.beitraege)} anonymen Beiträgen, ${Object.keys(pool.byId || {}).length} Sportarten${pool.gebaut ? `, geholt ${ago(pool.gebaut)}` : ''}</dd>` : null}
+    </dl>
+    ${neg ? html`<button type="button" class="btn small ghost" style="justify-self:start" onClick=${vergessen}>Abgelehnte Muster verwerfen</button>` : null}
+
+    <hr class="divider" />
+    <h3 style="margin:0;font-size:15px">Gemeinsam besser erkennen</h3>
+    <p class="small ink2">Die Erkennung startet mit Lehrbuchzahlen. Wer möchte, gibt eine <b>anonyme Zusammenfassung</b> seines Lernstands ab; daraus entsteht ein Durchschnittsmodell, das allen bessere Startwerte gibt. Eigene Einträge wiegen immer schwerer als der Durchschnitt.</p>
+    <div class="list">
+      <div class="list-row"><span class="t">Durchschnittsmodell nutzen</span>
+        <${Switch} id="pool-use" label="Durchschnittsmodell nutzen" checked=${s.pool?.use !== false} onChange=${(v) => set('use', v)} />
+        <span class="d">Verbessert nur die Startwerte. Kostet nichts und gibt nichts ab.</span></div>
+      <div class="list-row"><span class="t">Eigenen Lernstand anonym abgeben</span>
+        <${Switch} id="pool-share" label="Lernstand anonym abgeben" checked=${Boolean(s.pool?.share)} disabled=${!linked}
+          onChange=${(v) => (v ? setFragen(true) : set('share', false))} />
+        <span class="d">${linked ? 'Freiwillig, jederzeit widerrufbar.' : 'Dafür braucht es ein verbundenes Online-Konto – ohne Konto gibt es keinen Weg, auf dem etwas abgehen könnte.'}</span></div>
+    </div>
+    ${fragen ? html`<div class="confirm">
+      <b>Das würde abgegeben</b>
+      <p class="small ink2">${info.sports} ${info.sports === 1 ? 'Sportart' : 'Sportarten'} mit gerundeten Mittelwerten (Puls auf 5 bpm, Dauer auf 5 min, Tageszeit auf halbe Stunden), ${info.nicht} Alltagsmuster, zusammen ${info.zahlen} Zahlen, dazu der Monat „${info.monat || '–'}“.</p>
+      <p class="small ink2">Nicht dabei: Name, E-Mail, Gerät, einzelne Tage, Zeitstempel, Messwerte, Logbuch, Ort. Jede Abgabe bekommt eine neue Zufallsnummer, die vorherige wird gelöscht – zwei Abgaben lassen sich nicht derselben Person zuordnen. Eine Sportart fließt erst ins Durchschnittsmodell ein, wenn ${MIN_SOURCES} verschiedene Beiträge sie enthalten. Private Arten (etwa Intimität) bleiben immer hier.</p>
+      ${c ? null : html`<p class="small ink2">Im Moment ist noch nichts abgabefähig: dafür braucht eine Sportart mindestens ${MIN_N} eigene Einträge.</p>`}
+      <div class="row"><button class="btn small primary" disabled=${busy || !c} onClick=${teilen}>Einverstanden, abgeben</button><button class="btn small ghost" onClick=${() => setFragen(false)}>Abbrechen</button></div>
+    </div>` : null}
+    ${s.pool?.share && linked ? html`<div class="row wrap">
+      <button class="btn small" disabled=${busy} onClick=${() => sharePool({ force: true }).then(() => toast('Abgeglichen')).catch((e) => toast(e.message, 'error'))}>Jetzt abgeben und holen</button>
+      <button class="btn small ghost" disabled=${busy} onClick=${zurueckziehen}>Beitrag zurückziehen</button>
+    </div>` : null}
+    <p class="tiny muted">Die Beiträge liegen in einer eigenen Sammlung deines Firebase-Projekts, getrennt von den verschlüsselten Nutzerdaten. Wer die Sammlung nicht will, lässt die vier Regelzeilen weg – die App läuft ohne sie.</p>
+  </section>`;
+}
+
 export function SettingsPage() {
   return html`
     <${SubTopbar} title="Einstellungen" sub="Farben, Karten, Check-in, Logbuch, Modell" />
@@ -925,6 +1195,7 @@ export function SettingsPage() {
       <${DemoBanner} />
       <${Preferences} />
       <${HomeCards} />
+      <${Learning} />
       <${JournalSettings} settings=${state.repo.settings} />
       <${ModelParams} />
     </main>`;

@@ -80,6 +80,13 @@ service cloud.firestore {
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+    // Anonyme Beiträge zum gemeinsamen Lernen (freiwillig, ohne Personenbezug):
+    // jeder Angemeldete darf lesen und schreiben. Wird die Sammlung nicht gebraucht,
+    // können diese vier Zeilen entfallen – die App kommt ohne sie aus.
+    match /pool/beitraege/items/{item} {
+      allow read: if request.auth != null;
+      allow create, update, delete: if request.auth != null;
+    }
   }
 }
 `;

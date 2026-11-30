@@ -11,7 +11,7 @@
 // Ein Logbuch-Tag beginnt um 4 Uhr: Was du nach Mitternacht einträgst, zählt noch zum Vortag
 // und bekommt Uhrzeiten wie „24:30“, damit „zuletzt“ und „spät“ richtig rechnen.
 
-import { HOUR, dateKey, hmToMinutes } from '../core/time.js';
+import { HOUR, dateKey, hmToMinutes, dayStart } from '../core/time.js';
 
 export const DAY_START_HOUR = 4;
 
@@ -49,6 +49,17 @@ export const WORK_DAY_MAX = 8; // ArbZG § 3: acht Stunden je Werktag
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const pad = (n) => String(n).padStart(2, '0');
+
+/** Ab dieser Uhrzeit gilt ein Trink-Tag als zu Ende notiert (Minuten seit 0 Uhr). */
+export const WATER_DONE_MIN = 18 * 60;
+/** „hh:mm“ in Minuten seit Mitternacht; alles andere ergibt null. */
+const minutesOf = (hm) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(hm || ''));
+  if (!m) return null;
+  const min = Number(m[1]) * 60 + Number(m[2]);
+  // Nach Mitternacht Eingetragenes zählt zum Vortag – das ist spät genug
+  return Number(m[1]) < DAY_START_HOUR ? min + 24 * 60 : min;
+};
 
 const stable = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 
@@ -193,8 +204,19 @@ export function sum(list, key) {
   return list.reduce((s, x) => s + (isNum(x[key]) ? x[key] : 0), 0);
 }
 
-/** Tageswerte fürs Modell und die Anzeige; null-Felder bedeuten „nicht eingetragen“. */
-export function daySummary(rec) {
+/** Echte Uhrzeit eines Eintrags als Zeitstempel. Braucht den Tag, zu dem er gehört. */
+export function entryAt(date, entry) {
+  const min = hmToMinutes(entry?.at);
+  if (!date || min === null || min === undefined) return null;
+  return dayStart(date) + min * 60000;
+}
+
+/**
+ * Tageswerte fürs Modell und die Anzeige; null-Felder bedeuten „nicht eingetragen“.
+ * Mit `date` kommen zusätzlich echte Zeitstempel dazu (`caffeineList`, `caffeineFirstAt`,
+ * `caffeineLastAt`) – ohne Datum lässt sich aus „18:30“ kein Zeitpunkt machen.
+ */
+export function daySummary(rec, date = null) {
   if (!rec) return null;
   const water = entriesOf(rec, 'water');
   const caf = entriesOf(rec, 'caffeine');
@@ -203,12 +225,29 @@ export function daySummary(rec) {
   const work = fieldValue(rec, 'work');
   const text = fieldValue(rec, 'text');
   const noCaf = fieldValue(rec, 'noCaffeine') === true;
+  // Ein angefangener Trink-Tag ist noch kein gemessener Tag: wer morgens ein Glas
+  // einträgt und danach vergisst, hat nicht zu wenig getrunken, sondern nicht zu Ende
+  // notiert. Als vollständig gilt der Tag, wenn spät am Tag noch etwas dazukam oder
+  // das Tagesziel schon erreicht ist.
+  const waterMl = water.length ? sum(water, 'ml') : null;
+  const letzteWasserUhr = water.length ? minutesOf(water[water.length - 1].at) : null;
   return {
-    waterMl: water.length ? sum(water, 'ml') : null,
+    waterMl,
     waterN: water.length,
+    waterLastAt: water.length ? water[water.length - 1].at : null,
+    waterComplete: water.length > 0 && (isNum(letzteWasserUhr) ? letzteWasserUhr >= WATER_DONE_MIN : true),
     caffeineN: caf.length ? caf.length : noCaf ? 0 : null,
     caffeineMg: caf.length ? sum(caf, 'mg') : noCaf ? 0 : null,
+    // Uhrzeit als Text (für die Anzeige) …
     caffeineLast: caf.length ? caf[caf.length - 1].at : null,
+    caffeineFirst: caf.length ? caf[0].at : null,
+    // … und als Zeitstempel, sobald der Tag bekannt ist: daraus rechnet model/caffeine.js
+    // das Restkoffein zum Einschlafen.
+    caffeineList: caf.length && date
+      ? caf.map((e) => ({ at: entryAt(date, e), mg: e.mg, kind: e.kind })).filter((e) => isNum(e.at) && isNum(e.mg))
+      : null,
+    caffeineFirstAt: caf.length && date ? entryAt(date, caf[0]) : null,
+    caffeineLastAt: caf.length && date ? entryAt(date, caf[caf.length - 1]) : null,
     sportMin: sport.length ? sum(sport, 'min') : null,
     sportN: sport.length,
     happy: isNum(happy) ? happy : null,

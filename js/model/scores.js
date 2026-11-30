@@ -143,16 +143,19 @@ export function sleepZ(score, p) {
 
 /**
  * Recovery 0 bis 100. z = {hrv, rhr, sleep, vital, subj}. Fehlende Teile werden herausgerechnet.
+ * `z.subjW` (0 bis 1) verringert das Gewicht des Gefühls, wenn der Morgencheck zu früh,
+ * zu spät oder nachgetragen ausgefüllt wurde – siehe survey/timing.js.
  * Liefert zusätzlich, wie viele Punkte jede Komponente gegenüber "neutral" ausmacht.
  */
 export function recoveryScore(z, p) {
   if (!isNum(z.hrv) && !isNum(z.rhr)) return { score: null, raw: null, parts: {} };
+  const subjW = isNum(z.subjW) ? Math.max(0, Math.min(1, z.subjW)) : 1;
   const items = [
     ['hrv', z.hrv, p.wHrv],
     ['rhr', isNum(z.rhr) ? -z.rhr : null, p.wRhr],
     ['sleep', z.sleep, p.wSleep],
     ['vital', z.vital, p.wVital],
-    ['subj', z.subj, p.wSubj],
+    ['subj', z.subj, p.wSubj * subjW],
   ];
   const raw = weightedMean(items.map(([, v, w]) => [v, w]));
   const score = 100 * sigmoid(p.spread * raw);

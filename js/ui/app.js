@@ -12,6 +12,7 @@ import { JournalView } from './journalView.js';
 import { mb } from './format.js';
 import { AuthView, OnboardingView } from './auth.js';
 import { InfoSheet } from './info.js';
+import { Tour } from './tour.js';
 
 const TABS = [
   { route: 'heute', label: 'Heute', icon: 'sun' },
@@ -66,6 +67,7 @@ export function App() {
     </div>
     ${s.checkOpen ? html`<${CheckSheet} />` : null}
     <${InfoSheet} />
+    ${s.tour && !s.checkOpen ? html`<${Tour} i=${s.tour.i} />` : null}
     <${Overlays} s=${s} />
   </div>`;
 }

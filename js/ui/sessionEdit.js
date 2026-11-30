@@ -55,10 +55,22 @@ export function Photo({ id, alt = '', onRemove = null }) {
   </span>`;
 }
 
+/**
+ * Ein leeres Formular für eine neue Einheit – an jedem beliebigen Tag.
+ * `SessionEdit` erkennt es an `neu: true` und legt beim Speichern an, statt zu ändern.
+ */
+export function blankSession(date = null, uhr = '18:00') {
+  const tag = date || J.journalToday();
+  const t = new Date(`${tag}T${uhr}:00`).getTime();
+  return { neu: true, eigen: true, date: tag, sport: 'kraft', t, durMin: 45, km: null, note: '', place: '', photos: [] };
+}
+
 /** Blatt zum Bearbeiten einer Einheit. */
 export function SessionEdit({ item, onClose }) {
   const ref = useRef(null);
   const fileRef = useRef(null);
+  // Das Datum lässt sich ändern: eine vergessene Einheit trägt man meist später nach.
+  const [datum, setDatum] = useState(item.date);
   const [sport, setSport] = useState(item.sport || item.kind || 'andere');
   const [von, setVon] = useState(hhmm(item.t));
   const [dauer, setDauer] = useState(String(Math.round(item.durMin || 0)));
@@ -111,10 +123,33 @@ export function SessionEdit({ item, onClose }) {
       toast('Strecke bitte in Kilometern angeben', 'error');
       return;
     }
-    const base = new Date(`${item.date}T00:00:00`).getTime();
+    const tag = /^\d{4}-\d{2}-\d{2}$/.test(datum) ? datum : item.date;
+    const base = new Date(`${tag}T00:00:00`).getTime();
     const t = base + m * MIN;
     setBusy(true);
     try {
+      if (item.neu) {
+        await changeJournal(tag, (rec) => J.addEntry(rec, {
+          type: 'sport', kind: coarseKind(sport), sport, min: Math.round(dur), at: von,
+          km: kmNum || undefined, note: note.trim() || undefined, place: place.trim() || undefined,
+          photos: photos.length ? photos : undefined, stress: stress || undefined,
+        }).rec);
+        toast(`${SPORT[sport]?.label || sportLabel(sport)} am ${new Date(`${tag}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })} eingetragen`);
+        onClose();
+        return;
+      }
+      // Ein eigener Eintrag, der den Tag wechselt: am alten Tag löschen, am neuen anlegen
+      if (item.eigen && tag !== item.date) {
+        await changeJournal(item.date, (rec) => J.removeEntry(rec, item.entryId));
+        await changeJournal(tag, (rec) => J.addEntry(rec, {
+          type: 'sport', kind: coarseKind(sport), sport, min: Math.round(dur), at: von,
+          km: kmNum || undefined, note: note.trim() || undefined, place: place.trim() || undefined,
+          photos: photos.length ? photos : undefined, stress: stress || undefined,
+        }).rec);
+        toast('Verschoben und gespeichert');
+        onClose();
+        return;
+      }
       await changeJournal(item.date, (rec) => {
         if (item.eigen) {
           return J.updateEntry(rec, item.entryId, {
@@ -165,8 +200,8 @@ export function SessionEdit({ item, onClose }) {
       <div class="sheet-grip" aria-hidden="true"></div>
       <div class="row between" style="align-items:flex-start">
         <div class="grow">
-          <h2 id="se-title">Training bearbeiten</h2>
-          <span class="tiny muted">${item.eigen ? 'Eigener Eintrag' : `Gemessen · ${item.src}`}${item.merged ? ` · ${item.merged} zusammengelegt` : ''}</span>
+          <h2 id="se-title">${item.neu ? 'Einheit eintragen' : 'Training bearbeiten'}</h2>
+          <span class="tiny muted">${item.neu ? 'Von Hand, für jeden beliebigen Tag' : item.eigen ? 'Eigener Eintrag' : `Gemessen · ${item.src}`}${item.merged ? ` · ${item.merged} zusammengelegt` : ''}</span>
         </div>
         <button class="iconbtn" aria-label="Schließen" onClick=${onClose}><${Icon} name="close" /></button>
       </div>
@@ -174,13 +209,15 @@ export function SessionEdit({ item, onClose }) {
       <${SportPicker} id="se-sport" value=${sport} onChange=${setSport} top=${[item.sport || item.kind, 'kraft', 'laufen'].filter((x, i, a) => x && a.indexOf(x) === i)} />
 
       <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
-        <label>Beginn <input class="field" type="time" value=${von} onInput=${(e) => setVon(e.currentTarget.value)} /></label>
-        <label>Dauer (min) <input class="field" type="text" inputmode="numeric" value=${dauer} onInput=${(e) => setDauer(e.currentTarget.value)} style="width:5em" /></label>
-        <label>Strecke (km) <input class="field" type="text" inputmode="decimal" placeholder="–" value=${km} onInput=${(e) => setKm(e.currentTarget.value)} style="width:6em" /></label>
+        ${item.neu || item.eigen ? html`<label class="field-label">Tag
+          <input class="field" type="date" value=${datum} max=${J.journalToday()} onInput=${(e) => setDatum(e.currentTarget.value)} /></label>` : null}
+        <label class="field-label">Beginn <input class="field" type="time" value=${von} onInput=${(e) => setVon(e.currentTarget.value)} /></label>
+        <label class="field-label">Dauer (min) <input class="field" type="text" inputmode="numeric" value=${dauer} onInput=${(e) => setDauer(e.currentTarget.value)} style="width:5em" /></label>
+        <label class="field-label">Strecke (km) <input class="field" type="text" inputmode="decimal" placeholder="–" value=${km} onInput=${(e) => setKm(e.currentTarget.value)} style="width:6em" /></label>
       </div>
 
-      <label>Ort <input class="field" type="text" placeholder="z. B. Volkspark, Fitnessstudio" value=${place} onInput=${(e) => setPlace(e.currentTarget.value)} /></label>
-      <label>Notiz <textarea class="field" rows="2" placeholder="Wie lief es?" value=${note} onInput=${(e) => setNote(e.currentTarget.value)}></textarea></label>
+      <label class="field-label">Ort <input class="field" type="text" placeholder="z. B. Volkspark, Fitnessstudio" value=${place} onInput=${(e) => setPlace(e.currentTarget.value)} /></label>
+      <label class="field-label">Notiz <textarea class="field" rows="2" placeholder="Wie lief es?" value=${note} onInput=${(e) => setNote(e.currentTarget.value)}></textarea></label>
 
       <div class="stack-s">
         <span class="small muted">Bilder (${photos.length} von ${MAX_PHOTOS}) – bleiben auf diesem Gerät</span>
@@ -200,11 +237,12 @@ export function SessionEdit({ item, onClose }) {
       </div>
 
       <div class="row" style="gap:8px;flex-wrap:wrap">
-        <button type="button" class="btn primary" disabled=${busy} onClick=${speichern}>Speichern</button>
-        <button type="button" class="btn ghost" disabled=${busy} onClick=${loeschen}>${item.eigen ? 'Löschen' : 'Ausblenden'}</button>
+        <button type="button" class="btn primary" disabled=${busy} onClick=${speichern}>${item.neu ? 'Eintragen' : 'Speichern'}</button>
+        ${item.neu ? html`<button type="button" class="btn ghost" disabled=${busy} onClick=${onClose}>Abbrechen</button>`
+          : html`<button type="button" class="btn ghost" disabled=${busy} onClick=${loeschen}>${item.eigen ? 'Löschen' : 'Ausblenden'}</button>`}
         ${item.edited && !item.eigen ? html`<button type="button" class="btn ghost" disabled=${busy} onClick=${zuruecksetzen}>Auf Messung zurücksetzen</button>` : null}
       </div>
-      ${item.eigen ? null : html`<p class="tiny muted">Die Messwerte bleiben unverändert. Gespeichert wird nur, was du hier änderst – das lässt sich jederzeit zurücknehmen.</p>`}
+      ${item.neu || item.eigen ? null : html`<p class="tiny muted">Die Messwerte bleiben unverändert. Gespeichert wird nur, was du hier änderst – das lässt sich jederzeit zurücknehmen.</p>`}
     </section>
   </div>`;
 }

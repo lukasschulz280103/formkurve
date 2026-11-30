@@ -3,6 +3,7 @@ import { openStore, deleteStore, STORES } from './db.js';
 import { EncryptedStore } from '../auth/crypto.js';
 import { RawIndex, groupSamples, mergeBucket, bucketKey } from './rawindex.js';
 import { mergeSettings } from '../core/config.js';
+import { photoToItem, toPhotoRecord, photoBlob } from './photoitem.js';
 import { mergeJournal } from '../journal/journal.js';
 
 export const DB_MAIN = 'formkurve';
@@ -139,7 +140,7 @@ export class Repo {
   }
 
   async load() {
-    const [settings, meta, raw, workouts, survey, context, journal] = await Promise.all([
+    const [settings, meta, raw, workouts, survey, context, journal, fotos] = await Promise.all([
       this.db.get('kv', 'settings'),
       this.db.get('kv', 'meta'),
       this.db.entries('raw'),
@@ -147,6 +148,7 @@ export class Repo {
       this.db.entries('survey'),
       this.db.entries('context'),
       this.db.entries('journal'),
+      this.db.keys('media'),
     ]);
     this.settings = mergeSettings(settings);
     this.meta = meta || {};
@@ -155,6 +157,8 @@ export class Repo {
     this.survey = new Map(survey);
     this.journal = new Map(journal);
     this.context = new Map(context);
+    // Nur die Nummern der Bilder, nicht die Bilder selbst: die bleiben auf der Platte
+    this.photoKeys = new Set(fotos);
     this.rebuildIndex();
   }
 
@@ -246,16 +250,25 @@ export class Repo {
     for (const w of this.workouts) out.push(['workouts', `${w.t}|${w.src}`]);
     for (const k of this.survey.keys()) out.push(['survey', k]);
     for (const k of this.journal.keys()) out.push(['journal', k]);
+    for (const k of this.context.keys()) out.push(['context', k]);
+    for (const id of this.photoKeys) out.push(['media', id]);
     out.push(['settings', 'settings']);
     return out;
   }
 
-  readSyncItem(store, key) {
+  /** Einen Eintrag für den Abgleich lesen. Bilder liegen auf der Platte, darum async. */
+  async readSyncItem(store, key) {
     if (store === 'raw') return this.buckets.get(key);
     if (store === 'survey') return this.survey.get(key);
     if (store === 'journal') return this.journal.get(key);
     if (store === 'workouts') return this.workouts.find((w) => `${w.t}|${w.src}` === key);
+    if (store === 'context') return this.settings.sync?.context === false ? undefined : this.context.get(key);
     if (store === 'settings') return this.settings;
+    if (store === 'media') {
+      if (!this.settings.sync?.photos) return undefined;
+      const rec = await this.readPhotoRecord(key);
+      return rec ? photoToItem(rec) : undefined;
+    }
     return undefined;
   }
 
@@ -275,6 +288,11 @@ export class Repo {
       const keys = new Set(entries.map(([k]) => k));
       this.workouts = this.workouts.filter((w) => !keys.has(`${w.t}|${w.src}`)).concat(entries.map(([, w]) => w));
       await this.db.putMany('workouts', entries);
+    } else if (store === 'context') {
+      for (const [k, v] of entries) this.context.set(k, v);
+      await this.db.putMany('context', entries);
+    } else if (store === 'media') {
+      await this.putPhotos(entries);
     } else if (store === 'settings') {
       this.settings = mergeSettings(entries[entries.length - 1][1]);
       await this.db.put('kv', 'settings', this.settings);
@@ -285,10 +303,12 @@ export class Repo {
   async clearSynced() {
     this.journal = new Map();
     await this.journalQueue;
-    for (const s of ['raw', 'workouts', 'survey', 'journal']) await this.db.clear(s);
+    for (const s of ['raw', 'workouts', 'survey', 'journal', 'context', 'media']) await this.db.clear(s);
     this.buckets = new Map();
     this.workouts = [];
     this.survey = new Map();
+    this.context = new Map();
+    this.photoKeys = new Set();
     this.rebuildIndex();
   }
 
@@ -299,22 +319,49 @@ export class Repo {
       this.context.set(d, merged);
       entries.push([d, merged]);
     }
-    if (entries.length) await this.db.putMany('context', entries);
+    if (entries.length) {
+      await this.db.putMany('context', entries);
+      this.notify('context', entries.map(([d]) => d));
+    }
     this.meta = { ...this.meta, lastContext: Date.now() };
     await this.db.put('kv', 'meta', this.meta);
   }
 
-  /** Bild zu einem Training ablegen. Bleibt auf diesem Gerät, wird nicht abgeglichen. */
+  /**
+   * Bild zu einem Training ablegen. Gespeichert wird { mt, b } – Typ und Bytes –,
+   * weil ein Blob die Verschlüsselung nicht überlebt.
+   */
   async putPhoto(id, blob) {
-    await this.db.put('media', id, blob);
+    await this.putPhotos([[id, blob]]);
+  }
+
+  /** Mehrere Bilder auf einmal, zum Beispiel aus einer Sicherung oder vom anderen Gerät. */
+  async putPhotos(entries) {
+    if (!entries.length) return;
+    const rows = await Promise.all(entries.map(async ([id, x]) => [id, await toPhotoRecord(x)]));
+    await this.db.putMany('media', rows.filter(([, v]) => v));
+    for (const [id, v] of rows) if (v) this.photoKeys.add(id);
+    this.notify('media', rows.filter(([, v]) => v).map(([id]) => id));
   }
 
   async getPhoto(id) {
-    return this.db.get('media', id);
+    return photoBlob(await this.db.get('media', id));
+  }
+
+  /** Dasselbe Bild, wie es der Abgleich braucht: Typ und Bytes. */
+  async readPhotoRecord(id) {
+    const v = await this.db.get('media', id);
+    return v && v.b instanceof Uint8Array ? v : null;
+  }
+
+  async photoIds() {
+    return [...this.photoKeys];
   }
 
   async delPhoto(id) {
     await this.db.del('media', id);
+    this.photoKeys.delete(id);
+    this.notify('media', [id]);
   }
 
   async exportBackup({ includeRaw = false } = {}) {
@@ -349,6 +396,13 @@ export class Repo {
       this.notify('journal', entries.map(([d]) => d));
     }
     if (Array.isArray(obj.context)) await this.saveContext(new Map(obj.context));
+    if (obj.meta && typeof obj.meta === 'object') {
+      // Nur Merkposten, nie Zugang oder Sync-Zustand
+      const { dataFormat, lastBackup, lastContext, lastSummary, backupSnoozeUntil, snoozed } = obj.meta;
+      await this.patchMeta(Object.fromEntries(Object.entries({ lastBackup, lastContext, lastSummary, backupSnoozeUntil, snoozed })
+        .filter(([, v]) => v !== undefined)));
+      void dataFormat;
+    }
     if (Array.isArray(obj.workouts)) await this.addSamples([], obj.workouts);
     if (Array.isArray(obj.raw)) {
       const entries = obj.raw.map((b) => {
@@ -372,6 +426,7 @@ export class Repo {
     this.survey = new Map();
     this.journal = new Map();
     this.context = new Map();
+    this.photoKeys = new Set();
     this.meta = { dataFormat: DATA_FORMAT };
     this.settings = mergeSettings();
     this.rebuildIndex();

@@ -15,6 +15,8 @@ export const DEFAULTS = {
     theme: 'auto', // auto | dark | light
     palette: 'rot', // Farbvariante: rot (Weiß und Rottöne) | schiefer (ruhiges Nacht-Blau)
     cards: {}, // Karten auf „Heute“, die ausgeblendet sind: { [id]: false }
+    // Kachelgröße je Karte: klein | mittel | gross | voll. Ohne Eintrag „voll“.
+    cardSizes: {},
     hideScoresUntilMorning: true,
     warnings: true, // Frühwarnungen auf „Heute“
     dataCheck: true, // Meldung auf „Heute“, wenn Messwerte fehlen
@@ -33,6 +35,14 @@ export const DEFAULTS = {
     baselineMinUsable: 5,
     recovery: {
       wHrv: 0.4, wRhr: 0.25, wSleep: 0.2, wVital: 0.1, wSubj: 0.05,
+      // Wie stark die Ausfüllzeit des Morgenchecks das Gewicht des Gefühls verändert
+      // (survey/timing.js). timing.on = false lässt es immer voll zählen.
+      timing: {
+        on: true,
+        inertiaH: 0.25, inertiaWeight: 0.8,
+        goodUntilH: 3, fadeToH: 8, lateWeight: 0.4,
+        backfillWeight: 0.3, eveningLeadH: 4,
+      },
       spread: 1.5, sleepNeutral: 75, sleepScale: 12.5,
       red: 34, green: 67,
     },
@@ -50,6 +60,9 @@ export const DEFAULTS = {
     strain: {
       k: 250, strengthFactor: 0.4, defaultRpe: 6, gapCapMin: 10,
       zoneEdges: [0.5, 0.6, 0.7, 0.8, 0.9],
+      // Tageslast (model/load.js): ab diesem Anteil der Herzfrequenzreserve zählt es,
+      // darunter ist es Ruhe. Für Zeiträume ohne Puls wird aus Schritten geschätzt.
+      restFraction: 0.18, stepLoadPer1000: 3,
     },
     balance: { lo: 0.8, hi: 1.3, minDays: 14 },
     // Frühwarnungen: Startwerte aus dem Konzept, alle einstellbar
@@ -57,6 +70,9 @@ export const DEFAULTS = {
     detect: {
       on: true,
       overRhr: 30, ofMax: 0.55, gapMin: 5, minMin: 12, nearMin: 12, mergeMin: 15,
+      // Aus „kein Sport“ gelernt: ab notSportHigh fragt die App gar nicht mehr,
+      // ab notSportHint sagt sie dazu, dass es nach Alltag aussieht.
+      notSportHigh: 0.78, notSportHint: 0.5,
     },
     warn: {
       z: 1.5, // Abweichung von der eigenen Baseline, ab der ein Nachtwert auffällt
@@ -73,6 +89,20 @@ export const DEFAULTS = {
       moodMax: 4, // Glück bis hierhin gilt als niedrig
       moodDays: 10, // an so vielen von 14 Tagen
       snoozeDays: 7, // Pause, nachdem eine Warnung quittiert wurde
+    },
+    // Stresslevel über den Tag (model/stress.js): Puls über Ruhe, bereinigt um Bewegung,
+    // mit HRV, wenn das Band tagsüber welche liefert.
+    stress: {
+      binMin: 5,
+      hrWeight: 75,
+      hrvWeight: 35,
+      moveDamp: 1.1,
+      moveFull: 60,
+      restQuantile: 0.1,
+      restOverNight: 12,
+      quietSpm: 2,
+      fullAt: 0.55,
+      hrvDropZ: -1.5,
     },
     fitness: {
       halfLife: 42,
@@ -95,7 +125,11 @@ export const DEFAULTS = {
         alcohol: 3, alcoholPerDrink: 1, alcoholCap: 5,
         water: 2, waterFrac: 0.6, waterGood: 0.9,
         caffeineHigh: 1, highMg: 400,
+        // Spätes Koffein wird am Restkoffein zum Einschlafen gemessen (model/caffeine.js):
+        // Halbwertszeit 5 h, ab residualSoft zählt es, ab residualHard voll.
+        // lateHour ist nur noch der Notnagel, wenn die Einschlafzeit fehlt.
         caffeineLate: 2, lateHour: 17,
+        halfLifeH: 5, residualSoft: 40, residualHard: 150,
         shiftSmall: 1.5, shiftBig: 3, shiftSmallPts: 2, shiftBigPts: 4,
         bonus: 1, cap: 6,
       },
@@ -123,6 +157,17 @@ export const DEFAULTS = {
   },
   analysis: { minN: 10, permutations: 2000, bootstrap: 1000, qThreshold: 0.1 },
   context: { enabled: false, auto: false, place: null },
+  // Labor-Backend (optional, siehe labor/README.md): wohin die App ihre Werte als FHIR schicken darf
+  labor: { url: '', token: '', auto: false },
+  // Gemeinsames Lernen: anonyme Zusammenfassung abgeben, Durchschnittsmodell nutzen.
+  // „share“ ist aus, bis der Nutzer ausdrücklich zustimmt.
+  pool: { share: false, use: true, asked: false },
+  // Was das Online-Konto zwischen den Geräten abgleicht. Messwerte, Logbuch, Check-ins,
+  // Trainings und Einstellungen sind immer dabei; diese zwei lassen sich abschalten.
+  sync: {
+    photos: true, // Bilder zu Trainings (jedes Bild wird einmal übertragen)
+    context: true, // Wetter, Feinstaub, Pollen – sonst holt sie jedes Gerät selbst
+  },
   // Was die App aus eigenen Einträgen gelernt hat. Wächst mit jedem bestätigten Sport.
   learned: {
     sport: { v: 1, byId: {}, n: 0 },
@@ -138,6 +183,10 @@ export const PARAMS = [
   { group: 'Recovery', path: 'model.recovery.wSleep', label: 'Gewicht Schlaf', min: 0, max: 1, step: 0.05 },
   { group: 'Recovery', path: 'model.recovery.wVital', label: 'Gewicht Vitalwerte', min: 0, max: 1, step: 0.05 },
   { group: 'Recovery', path: 'model.recovery.wSubj', label: 'Gewicht Gefühl (Morgencheck)', min: 0, max: 1, step: 0.05 },
+  { group: 'Recovery', path: 'model.recovery.timing.goodUntilH', label: 'Morgencheck: Stunden mit vollem Gewicht', min: 1, max: 6, step: 0.5 },
+  { group: 'Recovery', path: 'model.recovery.timing.lateWeight', label: 'Gewicht bei spätem Morgencheck', min: 0, max: 1, step: 0.05 },
+  { group: 'Tagesform', path: 'model.form.lifestyle.halfLifeH', label: 'Halbwertszeit Koffein (h)', min: 3, max: 7, step: 0.5 },
+  { group: 'Tagesform', path: 'model.form.lifestyle.residualSoft', label: 'Restkoffein, ab dem es zählt (mg)', min: 0, max: 150, step: 10 },
   { group: 'Recovery', path: 'model.recovery.spread', label: 'Spreizfaktor', min: 0.5, max: 3, step: 0.1 },
   { group: 'Recovery', path: 'model.recovery.red', label: 'Grenze rot unter', min: 10, max: 50, step: 1 },
   { group: 'Recovery', path: 'model.recovery.green', label: 'Grenze grün ab', min: 50, max: 90, step: 1 },

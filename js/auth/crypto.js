@@ -71,8 +71,10 @@ export async function decryptBytes(key, buffer) {
   return new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12) }, key, u.subarray(12)));
 }
 
-// Serialisierung: 1 = JSON, 2 = Messwert-Paket mit drei Float64-Reihen (schnell und kompakt)
+// Serialisierung: 1 = JSON, 2 = Messwert-Paket mit drei Float64-Reihen (schnell und kompakt),
+// 3 = Bild: Bytes unverändert plus Typ (JSON würde aus Bytes nichts machen)
 const isBucket = (v) => v && v.t instanceof Float64Array && v.e instanceof Float64Array && v.v instanceof Float64Array;
+const isBytes = (v) => v && typeof v === 'object' && v.b instanceof Uint8Array && typeof v.mt === 'string';
 
 export function pack(value) {
   if (isBucket(value)) {
@@ -87,6 +89,15 @@ export function pack(value) {
     out.set(new Uint8Array(value.t.buffer, value.t.byteOffset, n * 8), head);
     out.set(new Uint8Array(value.e.buffer, value.e.byteOffset, n * 8), head + n * 8);
     out.set(new Uint8Array(value.v.buffer, value.v.byteOffset, n * 8), head + n * 16);
+    return out;
+  }
+  if (isBytes(value)) {
+    const meta = enc.encode(JSON.stringify({ mt: value.mt }));
+    const out = new Uint8Array(1 + 4 + meta.length + value.b.length);
+    out[0] = 3;
+    new DataView(out.buffer).setUint32(1, meta.length, true);
+    out.set(meta, 5);
+    out.set(value.b, 5 + meta.length);
     return out;
   }
   const json = enc.encode(JSON.stringify(value === undefined ? null : value));
@@ -106,6 +117,11 @@ export function unpack(bytes) {
     const n = (u.length - head) / 24;
     const copy = (off) => new Float64Array(u.slice(head + off, head + off + n * 8).buffer);
     return { ...meta, t: copy(0), e: copy(n * 8), v: copy(n * 16) };
+  }
+  if (u[0] === 3) {
+    const metaLen = new DataView(u.buffer, u.byteOffset, u.byteLength).getUint32(1, true);
+    const { mt } = JSON.parse(dec.decode(u.subarray(5, 5 + metaLen)));
+    return { mt, b: u.slice(5 + metaLen) };
   }
   if (u[0] === 1) return JSON.parse(dec.decode(u.subarray(1)));
   throw new Error('Unbekanntes Datenformat');
@@ -151,6 +167,10 @@ export class EncryptedStore {
   async entries(store) {
     const list = await this.inner.entries(store);
     return Promise.all(list.map(async ([k, v]) => [k, await this.open(v)]));
+  }
+
+  keys(store) {
+    return this.inner.keys(store);
   }
 
   del(store, key) {

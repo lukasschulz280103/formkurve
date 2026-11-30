@@ -43,6 +43,8 @@ export function createFakeFirebase({ projectId = 'demo-formkurve', apiKey = 'AIz
     const m = name.match(/\/documents\/users\/([^/]+)/);
     return m ? m[1] : null;
   };
+  // Die anonyme Sammlung für das gemeinsame Lernen: jeder Angemeldete darf lesen und schreiben
+  const istPool = (name) => /\/documents\/pool\/beitraege(\/|$)/.test(name);
 
   function cmp(a, b) {
     if ('timestampValue' in a) return Date.parse(a.timestampValue) - Date.parse(b.timestampValue);
@@ -103,7 +105,7 @@ export function createFakeFirebase({ projectId = 'demo-formkurve', apiKey = 'AIz
         const writes = body.writes || [];
         for (const w of writes) {
           const name = w.update?.name || w.delete;
-          if (!uid || ownerOf(name) !== uid) return err(403, 'Missing or insufficient permissions.', 'PERMISSION_DENIED');
+          if (!uid || (!istPool(name) && ownerOf(name) !== uid)) return err(403, 'Missing or insufficient permissions.', 'PERMISSION_DENIED');
           if (w.currentDocument && 'exists' in w.currentDocument && docs.has(name) !== w.currentDocument.exists) {
             return err(w.currentDocument.exists ? 404 : 409, w.currentDocument.exists ? 'NOT_FOUND: no entity to update' : 'ALREADY_EXISTS: Document already exists', w.currentDocument.exists ? 'NOT_FOUND' : 'ALREADY_EXISTS');
           }
@@ -125,7 +127,7 @@ export function createFakeFirebase({ projectId = 'demo-formkurve', apiKey = 'AIz
       }
       if (path.endsWith(':runQuery')) {
         const parent = path.slice(0, -':runQuery'.length);
-        if (!uid || ownerOf(parent) !== uid) return err(403, 'Missing or insufficient permissions.', 'PERMISSION_DENIED');
+        if (!uid || (!istPool(parent) && ownerOf(parent) !== uid)) return err(403, 'Missing or insufficient permissions.', 'PERMISSION_DENIED');
         const q = body.structuredQuery;
         const coll = q.from[0].collectionId;
         let rows = [...docs.entries()].filter(([name]) => name.startsWith(`${parent}/${coll}/`) && !name.slice(parent.length + coll.length + 2).includes('/'));

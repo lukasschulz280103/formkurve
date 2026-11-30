@@ -19,9 +19,9 @@ import { emptyDay } from '../journal/journal.js';
 import { monthOf, shiftMonth } from '../model/calendar.js';
 import { pendingChecks } from '../survey/engine.js';
 
-const ROUTES = ['heute', 'logbuch', 'verlauf', 'profil'];
+export const ROUTES = ['heute', 'logbuch', 'verlauf', 'profil'];
 // Unterseiten im Reiter „Profil“
-export const PROFILE_PAGES = ['einsichten', 'konto', 'daten', 'koerper', 'umwelt', 'einstellungen', 'backup', 'info'];
+export const PROFILE_PAGES = ['einsichten', 'konto', 'daten', 'geraete', 'koerper', 'umwelt', 'einstellungen', 'backup', 'info'];
 // Frühere Reiter (bis Version 0.5.0) und ihre neue Stelle, damit alte Links und Lesezeichen weiter passen
 const LEGACY = { einsichten: ['profil', 'einsichten'], daten: ['profil', null], check: ['heute', null] };
 
@@ -33,6 +33,7 @@ export const state = {
   authStep: 'welcome', // welcome | create | login | recover | online | online-code | online-pin
   authAccountId: null,
   onboarding: null, // null | code | online | location | profile
+  tour: null, // { i } während des Rundgangs
   sync: null, // { linked, state, lastSync, error, email } des angemeldeten Kontos
   online: null, // Anzeige-Infos während der Anmeldung eines neuen Geräts (ohne Geheimnisse)
   recoveryCode: null,
@@ -126,7 +127,7 @@ function writeHash(always) {
 
 /** Liest „#profil/konto“ und ältere Formen wie „#daten“. */
 /** Karten, die sich als eigene Seite öffnen lassen. Muss zu js/ui/cards.js passen. */
-export const HOME_PAGES = ['contrib', 'hints', 'night', 'sleep', 'workouts', 'load', 'environment', 'periods'];
+export const HOME_PAGES = ['contrib', 'hints', 'night', 'sleep', 'workouts', 'load', 'daily', 'environment', 'periods'];
 
 export function parseRoute(hash) {
   const [r, s] = String(hash || '').replace(/^#/, '').split('/');
@@ -258,10 +259,49 @@ async function startSync({ run = true } = {}) {
 /** Gleicht jetzt ab; Fehler landen im Status, nicht als Ausnahme. */
 export function runSync(opts) {
   if (!engine?.linked) return Promise.resolve(null);
-  return engine.sync(opts).catch((err) => {
+  return engine.sync(opts).then((r) => {
+    sharePool().catch(() => {});
+    return r;
+  }).catch((err) => {
     console.warn('Abgleich', err);
     return null;
   });
+}
+
+/**
+ * Gemeinsames Lernen: anonymen Beitrag abgeben und das Durchschnittsmodell holen.
+ * Läuft im Hintergrund mit dem Abgleich mit, höchstens einmal am Tag, und scheitert leise.
+ */
+export async function sharePool({ force = false } = {}) {
+  if (!engine?.linked || state.demo) return null;
+  const p = state.repo.settings.pool || {};
+  if (!p.share && !p.use) return null;
+  const { runPool } = await import('../sync/poolsync.js');
+  const out = await runPool({ repo: state.repo, cfg: syncConfig(), token: await engine.token(), client: engine.client, force });
+  if (out.geholt) {
+    poolModelCache = out.pool || null;
+    recompute();
+  }
+  return out;
+}
+
+let poolModelCache = null;
+
+/** Das zuletzt geholte Durchschnittsmodell (aus dem Gerätespeicher). */
+export async function loadPoolModel() {
+  if (poolModelCache) return poolModelCache;
+  if (!state.repo) return null;
+  poolModelCache = (await state.repo.getKv('pool:model')) || null;
+  return poolModelCache;
+}
+
+export const poolModelNow = () => poolModelCache;
+
+/** Den eigenen Beitrag zurückziehen. */
+export async function withdrawPool() {
+  if (!engine?.linked) throw new Error('Dafür braucht es ein verbundenes Online-Konto.');
+  const { withdrawContribution } = await import('../sync/poolsync.js');
+  return withdrawContribution({ repo: state.repo, cfg: syncConfig(), token: await engine.token(), client: engine.client });
 }
 
 const fmtCount = (n) => new Intl.NumberFormat('de-DE').format(n);
@@ -448,6 +488,7 @@ export async function boot({ preview = false } = {}) {
       update({ ready: true });
       requestPersistence();
       autoContext();
+      maybeStartTour();
       return;
     } catch (e) {
       // Speicher nicht erreichbar: nicht abmelden, sondern den Fehler zeigen (die Daten sind noch da)
@@ -521,6 +562,7 @@ export async function tryDemo() {
   try {
     const repo = await openDemo();
     await enterRepo(repo, { auth: 'demo', demo: true, account: null });
+    maybeStartTour();
   } finally {
     update({ busy: null });
   }
@@ -563,7 +605,21 @@ export function finishOnboarding(step) {
   while (i < order.length && skip[order[i]]) i++;
   const next = order[i] || null;
   update({ onboarding: next, recoveryCode: step === 'code' ? null : state.recoveryCode });
-  if (!next) navigate('heute');
+  if (!next) {
+    navigate('heute');
+    // Nach dem Einrichten einmal durch die App führen
+    maybeStartTour();
+  }
+}
+
+/** Rundgang beim ersten Öffnen – aber nicht über einem offenen Check und nicht in der Vorschau. */
+export async function maybeStartTour() {
+  if (state.tour || state.checkOpen || !state.repo) return;
+  const { tourDue, startTour } = await import('./tour.js');
+  if (!tourDue(state.repo.settings)) return;
+  setTimeout(() => {
+    if (!state.tour && !state.checkOpen) startTour();
+  }, 700);
 }
 
 // ---------- Daten ----------

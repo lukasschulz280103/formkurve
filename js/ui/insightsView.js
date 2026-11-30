@@ -122,6 +122,48 @@ function FeelCard({ feel }) {
   </section>`;
 }
 
+
+/** Krankheitstage: was ging den Infekten voraus, und wie steht es gerade? */
+function IllnessCard({ illness }) {
+  const a = illness?.analysis;
+  const r = illness?.risk;
+  if (!a) return null;
+  const eps = a.episodes || [];
+  const ungünstig = (a.factors || []).filter((f) => f.significant && f.ungünstig);
+  const günstig = (a.factors || []).filter((f) => f.significant && !f.ungünstig);
+  const farbe = r?.level === 'hoch' ? 'var(--crit)' : r?.level === 'erhoeht' ? 'var(--warn)' : 'var(--good)';
+  const z = (f, key) => `${f[key].toFixed(f.digits).replace('.', ',')}${f.unit && f.unit !== 'Anteil' && f.unit !== 'z' ? ` ${f.unit}` : ''}`;
+  return html`<section class="card stack" id="krankheit">
+    <div class="card-head" style="margin-bottom:0"><h2>Infekte und dein Lebensstil</h2>
+      ${r ? html`<span class="tnum small" style=${`color:${farbe}`}>Lage: ${r.levelLabel}</span>` : null}</div>
+
+    ${eps.length ? html`<p class="ink2">${eps.length} ${eps.length === 1 ? 'Krankheitsepisode' : 'Krankheitsepisoden'} aus deinen Morgenchecks, zusammen ${eps.reduce((n, e) => n + e.days, 0)} Tage. Kranke Tage zählen nicht zur Baseline – für diese Auswertung sind sie der einzige Anhaltspunkt.</p>`
+      : html`<p class="ink2">Noch keine Krankheitstage in den Morgenchecks. Sobald du ein Krankheitsgefühl einträgst, sucht die App rückwirkend nach dem, was vorausging.</p>`}
+
+    ${r ? html`<div class="list">
+      <div class="list-row"><span class="t">Gefahrenzahl der letzten ${a.prodromDays} Tage</span><span class="num tnum" style=${`color:${farbe}`}>${num(r.score)}</span>
+        <span class="d">${r.basis === 'eigen'
+          ? 'Gerechnet mit den Größen, die vor deinen eigenen Infekten auffällig waren.'
+          : 'Gerechnet mit allgemeinem Wissen zu Schlaf, Stress und Belastung – für eigene Zahlen fehlen noch Episoden.'}</span></div>
+      ${r.parts.map((p) => html`<div class="list-row" key=${p.id}><span class="t">${p.label}</span><span class="num tnum">+${num(p.punkte)}</span><span class="d">${p.text}</span></div>`)}
+      ${!r.parts.length ? html`<div class="list-row"><span class="t">Unauffällig</span><span></span><span class="d">Keine der geprüften Größen liegt gerade im ungünstigen Bereich.</span></div>` : null}
+    </div>` : null}
+
+    ${a.genug ? html`
+      <hr class="divider" />
+      <h3 style="margin:0;font-size:15px">Was deinen Infekten vorausging</h3>
+      <p class="small muted" style="margin:0">Verglichen werden die ${a.prodromDays} Tage vor jedem Beginn (${a.nCase} Fenster) mit allen unbelasteten Zeiträumen (${a.nControl} Fenster).</p>
+      ${ungünstig.length ? html`<div class="list">
+        ${ungünstig.map((f) => html`<div class="list-row" key=${f.id}><span class="t">${f.label}</span>
+          <span class="num tnum">${z(f, 'case')} statt ${z(f, 'control')}</span>
+          <span class="d">${f.group} · ${f.nCase} Episoden gegen ${f.nControl} Zeiträume · q = ${num(f.q, 3)}</span></div>`)}
+      </div>` : html`<p class="small ink2">Kein Faktor hält der Prüfung stand. Das heißt nicht, dass es keinen gibt – mit ${a.nCase} Episoden ist die Rechnung noch schwach.</p>`}
+      ${günstig.length ? html`<p class="small muted">Gegenläufig, also eher unverdächtig: ${günstig.map((f) => f.label).join(', ')}.</p>` : null}
+      <p class="tiny muted">Ein Zusammenhang ist keine Ursache: wer schlecht schläft, trinkt oft auch mehr, und Infekte kommen auch ohne jeden Anlass. Die App sagt „ging voraus“, nicht „verursacht“, und sie stellt keine Diagnose.</p>
+    ` : html`<p class="small muted">${a.grund ? `Für eigene Zahlen fehlt noch etwas: ${a.grund}.` : ''} Bis dahin stützt sich die Lage auf allgemeines Wissen.</p>`}
+  </section>`;
+}
+
 export function InsightsView() {
   const [filter, setFilter] = useState('all');
   const [showAll, setShowAll] = useState(false);
@@ -152,6 +194,7 @@ export function InsightsView() {
           ${FILTERS.map((x) => html`<button type="button" class="chip" aria-pressed=${x.key === filter ? 'true' : 'false'} onClick=${() => setFilter(x.key)}>${x.label}</button>`)}
         </div>
         ${filter === 'all' || filter === 'feel' || filter === 'recovery' ? html`<${FeelCard} feel=${ins.feel} />` : null}
+        ${filter === 'all' ? html`<${IllnessCard} illness=${ins.illness} />` : null}
         ${groups.length ? shown.map((g) => html`<${FactorCard} key=${g[0].factor} rows=${g} />`) : html`<section class="card"><p class="muted">Für diesen Bereich gibt es noch keine belastbaren Zusammenhänge. Meist braucht es 6 Wochen Daten und je Faktor mindestens ${state.repo.settings.analysis.minN} Tage mit und ohne.</p></section>`}
         ${groups.length > shown.length ? html`<button class="btn" onClick=${() => setShowAll(true)}>Alle ${groups.length} Faktoren anzeigen</button>` : null}
         ${weak.length ? html`<details class="card more">

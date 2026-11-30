@@ -242,3 +242,64 @@ test('Update auf 0.5: der Abgleich holt einmal alles neu, damit übersprungene L
   await again2.load();
   assert.ok((await a.repo.getKv(KV.state)).cursor, 'nur einmal');
 });
+
+test('Zwei Geräte: Umweltdaten und Bilder kommen mit, Bilder bleiben verschlüsselt', async () => {
+  const fb = createFakeFirebase();
+  const a = await deviceA(fb);
+  // Umweltdaten und ein Bild zu einem Training auf Gerät A
+  await a.repo.saveContext(new Map([['2026-10-20', { tMin: 6.5, pm25: 14, pollen: 2 }]]));
+  const bytes = Uint8Array.from([137, 80, 78, 71, 1, 2, 3, 4, 5]);
+  await a.repo.putPhoto('p-abc', new Blob([bytes], { type: 'image/png' }));
+  await a.repo.saveJournal('2026-10-20', addEntry(emptyDay(), { type: 'sport', kind: 'kraft', min: 40, photos: [{ id: 'p-abc', w: 9, h: 9 }] }).rec);
+  await a.engine.sync();
+
+  const b = await deviceB(fb, a.recoveryCode);
+  await b.engine.sync();
+
+  assert.deepEqual(b.repo.context.get('2026-10-20'), { tMin: 6.5, pm25: 14, pollen: 2 }, 'Umweltdaten angekommen');
+  const blob = await b.repo.getPhoto('p-abc');
+  assert.ok(blob, 'Bild angekommen');
+  assert.equal(blob.type, 'image/png');
+  assert.deepEqual([...new Uint8Array(await blob.arrayBuffer())], [...bytes], 'Bild Byte für Byte gleich');
+  assert.ok(b.repo.photoKeys.has('p-abc'));
+
+  // In der Cloud steht nichts im Klartext
+  const alles = JSON.stringify(fb.dump());
+  assert.ok(!alles.includes('image/png'), 'kein Bildtyp im Klartext');
+  assert.ok(!alles.includes('pm25'), 'keine Umweltfelder im Klartext');
+});
+
+test('Bilder abschalten: dann bleibt das Bild auf dem Gerät', async () => {
+  const fb = createFakeFirebase();
+  const a = await deviceA(fb);
+  await a.repo.saveSettings({ ...a.repo.settings, sync: { ...a.repo.settings.sync, photos: false } });
+  await a.repo.putPhoto('p-privat', new Blob([Uint8Array.of(1, 2, 3)], { type: 'image/jpeg' }));
+  await a.engine.sync();
+  const b = await deviceB(fb, a.recoveryCode);
+  await b.engine.sync();
+  assert.equal(await b.repo.getPhoto('p-privat'), null, 'nicht übertragen');
+  assert.ok(await a.repo.getPhoto('p-privat'), 'liegt weiter auf Gerät A');
+});
+
+test('Update auf 0.14: vorhandene Umweltdaten und Bilder gehen einmal nachträglich hoch', async () => {
+  const fb = createFakeFirebase();
+  const a = await deviceA(fb);
+  // Stand vor dem Update: Abgleichformat 2, Umwelt und Bild liegen schon da
+  await a.repo.saveContext(new Map([['2026-10-19', { tMin: 4 }]]));
+  await a.repo.putPhoto('p-alt', new Blob([Uint8Array.of(5, 6, 7)], { type: 'image/jpeg' }));
+  const st = await a.repo.getKv(KV.state);
+  await a.repo.putKv(KV.state, { ...st, format: 2 });
+  await a.repo.putKv(KV.outbox, {});
+
+  const engine = new SyncEngine({ repo: a.repo, key: a.key, cfg: fb.cfg, fetchImpl: fb.fetch });
+  await engine.load();
+  const outbox = await a.repo.getKv(KV.outbox);
+  assert.ok(Object.keys(outbox).some((k) => k.startsWith('context')), 'Umweltdaten vorgemerkt');
+  assert.ok(Object.keys(outbox).some((k) => k.startsWith('media')), 'Bild vorgemerkt');
+  await engine.sync();
+
+  const b = await deviceB(fb, a.recoveryCode);
+  await b.engine.sync();
+  assert.equal(b.repo.context.get('2026-10-19').tMin, 4);
+  assert.ok(await b.repo.getPhoto('p-alt'), 'Bild nachträglich angekommen');
+});

@@ -31,8 +31,20 @@ export function generateDemo({ days = 90, endDate = todayKey(), seed = 11, nowMs
   const PHONE = 'iPhone von Lukas';
   const push = (type, t, e, v, src = ZEPP) => samples.push({ type, t, e, v, src });
   const hrMax = 187;
-  const sickFrom = days >= 70 ? days - 32 : -99;
-  const isSick = (i) => i >= sickFrom && i < sickFrom + 4;
+  // Infekte: etwa zwei bis drei im Jahr, und jedem geht eine harte Woche voraus
+  // (kurzer Schlaf, Stress, Feiern). So lässt sich an den Beispieldaten zeigen, was die
+  // Fall-Kontroll-Rechnung in analysis/illness.js findet – erfunden, aber in sich stimmig.
+  const episoden = [];
+  if (days >= 70) {
+    episoden.push({ von: days - 32, tage: 4 });
+    for (let start = days - 32 - (110 + Math.floor(rnd() * 45)); start > 12; start -= 100 + Math.floor(rnd() * 70)) {
+      episoden.push({ von: start, tage: 3 + Math.floor(rnd() * 4) });
+    }
+  }
+  const isSick = (i) => episoden.some((e) => i >= e.von && i < e.von + e.tage);
+  // Vorlauf: die fünf Tage vor einem Beginn
+  const PRODROM = 5;
+  const isProdrom = (i) => episoden.some((e) => i >= e.von - PRODROM && i < e.von);
   const examFrom = Math.max(5, days - 60);
 
   // Wetter: Spätsommer bis Herbst, mit einer Hitzewelle am Anfang
@@ -76,16 +88,23 @@ export function generateDemo({ days = 90, endDate = todayKey(), seed = 11, nowMs
     const wd = weekday(d);
     const weekend = wd === 5 || wd === 6;
     const sick = isSick(i);
+    const vorlauf = isProdrom(i);
     const exam = i >= examFrom && i < examFrom + 5;
     let drinks = 0;
-    if (!sick && chance(wd === 5 ? 0.45 : wd === 6 ? 0.55 : 0.1)) drinks = weekend ? 1 + Math.floor(rnd() * 4.3) : 1 + Math.floor(rnd() * 1.6);
+    // Im Vorlauf wird häufiger und mehr getrunken
+    if (!sick && chance(vorlauf ? 0.55 : wd === 5 ? 0.45 : wd === 6 ? 0.55 : 0.1)) {
+      drinks = weekend || vorlauf ? 1 + Math.floor(rnd() * 4.3) : 1 + Math.floor(rnd() * 1.6);
+    }
     const party = wd === 6 && drinks >= 3 && chance(0.6);
     const caf = clamp(Math.round(N(2.2, 0.9)), 0, 5);
     const cafLate = caf > 0 && chance(0.3);
     const cafTime = cafLate ? 14 * 60 + Math.floor(rnd() * 210) : 8 * 60 + Math.floor(rnd() * 330);
     const mealLate = chance(0.25);
     const mealTime = mealLate ? 21 * 60 + Math.floor(rnd() * 75) : 18 * 60 + 30 + Math.floor(rnd() * 135);
-    const stress = sick ? 2 : exam ? clamp(Math.round(N(4.5, 0.5)), 4, 5) : clamp(Math.round(weekend ? N(1.9, 0.8) : N(3.1, 1.0)), 1, 5);
+    const stress = sick ? 2
+      : vorlauf ? clamp(Math.round(N(4.3, 0.6)), 3, 5)
+      : exam ? clamp(Math.round(N(4.5, 0.5)), 4, 5)
+      : clamp(Math.round(weekend ? N(1.9, 0.8) : N(3.1, 1.0)), 1, 5);
     let training = null;
     if (!sick) {
       if (wd === 1 && chance(0.9)) training = { kind: 'kraft', dur: 60, rpe: chance(0.5) ? 8 : 7 };
@@ -102,6 +121,7 @@ export function generateDemo({ days = 90, endDate = todayKey(), seed = 11, nowMs
       wd,
       weekend,
       sick,
+      vorlauf,
       exam,
       drinks,
       party,
@@ -161,7 +181,8 @@ export function generateDemo({ days = 90, endDate = todayKey(), seed = 11, nowMs
     const lnHrv = Math.log(44) + 0.12 * progress + dLn + N(0, 0.07);
     const rhr = 58 - 3 * progress + dRhr + N(0, 1.0);
     const nightWeekend = b.wd === 5 || b.wd === 6;
-    const bed = at(prevDay, (nightWeekend ? 23 * 60 + 50 : 23 * 60 + 5) + (b.party ? 40 : 0) + N(0, 22));
+    // Im Vorlauf eines Infekts geht es später ins Bett – der Wecker bleibt gleich
+    const bed = at(prevDay, (nightWeekend ? 23 * 60 + 50 : 23 * 60 + 5) + (b.party ? 40 : 0) + (b.vorlauf ? 70 + N(0, 25) : 0) + N(0, 22));
     const lat = clamp(N(latency, 5), 3, 90) * MIN;
     const onset = bed + lat;
     const wakeDay = weekday(d);
@@ -333,7 +354,10 @@ export function generateDemo({ days = 90, endDate = todayKey(), seed = 11, nowMs
         a.G4 = 3;
         a.G5 = false;
       }
-      ts.morning = n.wake + (10 + rnd() * 25) * MIN;
+      // Ausfüllzeit streuen: meist kurz nach dem Aufwachen, manchmal erst Stunden später.
+      // Der Abstand verändert das Gewicht des Gefühls (survey/timing.js).
+      const wie = rnd();
+      ts.morning = n.wake + (wie < 0.12 ? 3 + rnd() * 10 : wie < 0.78 ? 12 + rnd() * 50 : 90 + rnd() * 270) * MIN;
     }
     const eveningOk = !isToday && answerP(0.88);
     if (eveningOk) {
@@ -397,9 +421,16 @@ export function generateDemo({ days = 90, endDate = todayKey(), seed = 11, nowMs
         if (a.P7 !== 'wenig') a.P7q = pick(['gut', 'gut', 'neutral']);
       }
       if (b.sick) a.A12 = ['keines'];
-      ts.evening = at(d, 21 * 60 + Math.floor(rnd() * 60));
+      // Abends meist gegen 21–22 Uhr, an manchen Tagen schon am frühen Abend
+      ts.evening = at(d, chance(0.18) ? 17 * 60 + Math.floor(rnd() * 90) : 21 * 60 + Math.floor(rnd() * 60));
     }
-    if (Object.keys(a).length) survey.set(d, { a, ts, backfilled: {} });
+    // Ab und zu wird ein Morgencheck erst am nächsten Tag nachgetragen
+    const backfilled = {};
+    if (ts.morning && !isToday && chance(0.07)) {
+      backfilled.morning = true;
+      ts.morning = at(d, 0) + (30 + Math.floor(rnd() * 12)) * 60 * MIN;
+    }
+    if (Object.keys(a).length) survey.set(d, { a, ts, backfilled });
   });
 
   const journal = demoJournal({ dates, behavior, nightInfo, endDate, nowMs, seed, at });
