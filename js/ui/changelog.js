@@ -1,6 +1,14 @@
 // Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
 // ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
 export const CHANGELOG = [
+  { v: '0.24.0', items: [
+    'Tagesverlauf im Stil von Apple Health: Puls als Kapseln von Minimum bis Maximum je Viertelstunde, in der Woche je Tag.',
+    'Schritte und Energie in der Woche als ein Balken je Tag statt vieler schmaler Stundenbalken; darunter Summe und Tagesschnitt.',
+    'HRV über die Woche als Spanne je Tag, am Tag als gut sichtbare Punkte.',
+    'Neu, sofern gemessen: Atemfrequenz und Blutsauerstoff aus der Nacht.',
+    'Nachtwerte werden nach Uhrzeit gesammelt, nicht nach dem Kalendertag, dem das Gerät sie zuordnet.',
+    'Runde Achsenwerte mit Mittellinie; Trainings als schmaler Streifen oben statt Striche über die ganze Höhe.',
+  ] },
   { v: '0.23.0', items: [
     'Tagesverlauf: schnell waagrecht über das Diagramm wischen wechselt Tag oder Woche; langsames Ziehen liest weiter Werte ab.',
     'Schritte und Energie erscheinen als Stundenbalken – vorher blieb das Diagramm leer.',

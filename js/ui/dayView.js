@@ -33,19 +33,51 @@ export function wischRichtung(dx, dy, ms) {
   return dx < 0 ? 1 : -1;
 }
 
-/** Was sich über den Tag ansehen lässt. */
+/**
+ * Was sich über den Tag ansehen lässt – dargestellt wie in Apple Health:
+ * - `spanne`: je Zeitabschnitt eine Kapsel von Minimum bis Maximum (Puls, Atmung, Sauerstoff)
+ * - `balken`: Summen je Stunde, in der Woche je Tag (Schritte, Energie)
+ * - `punkte`: Einzelmessungen (HRV, kommt nur alle ein bis zwei Stunden)
+ * - `linie`:  gerechnete Verläufe (Stress, Last)
+ * `woche` legt die Darstellung über sieben Tage fest, `binMin` die Abschnittslänge am Tag.
+ */
 export const DAY_METRICS = [
-  { id: 'hr', label: 'Puls', unit: 'bpm', color: 'var(--accent)', fmt: (v) => num(v) },
-  { id: 'stress', label: 'Stress', unit: '', color: 'var(--warn)', fmt: (v) => num(v), max: 100 },
-  // HRV kommt nur alle ein bis zwei Stunden; als durchgezogene Linie wäre das gelogen,
-  // deshalb Punkte mit einer dünnen Verbindung und einer großzügigeren Lückenregel.
-  { id: 'hrv', label: 'HRV', unit: 'ms', color: 'var(--good)', fmt: (v) => num(v, 0), punkte: true, gapMin: 240 },
-  { id: 'kum', label: 'Last', lang: 'Last, auflaufend', unit: '', color: 'var(--good)', fmt: (v) => num(v) },
-  { id: 'load', label: 'Last/min', lang: 'Last je Minute', unit: '', color: 'var(--good)', fmt: (v) => num(v, 2) },
-  // Stundensummen als Balken: eine Linie bräche an jeder Stunde ab (Lückenregel 20 min)
-  { id: 'steps', label: 'Schritte', lang: 'Schritte je Stunde', unit: '', color: 'var(--ink-2)', fmt: (v) => num(v), balken: 60 },
-  { id: 'energy', label: 'Energie', lang: 'Energie je Stunde', unit: 'kcal', color: 'var(--ink-2)', fmt: (v) => num(v), balken: 60 },
+  { id: 'hr', label: 'Puls', unit: 'bpm', color: 'var(--accent)', fmt: (v) => num(v), art: 'spanne', binMin: 15, woche: 'spanne' },
+  { id: 'stress', label: 'Stress', unit: '', color: 'var(--warn)', fmt: (v) => num(v), max: 100, art: 'linie' },
+  { id: 'hrv', label: 'HRV', unit: 'ms', color: 'var(--good)', fmt: (v) => num(v, 0), art: 'punkte', woche: 'spanne' },
+  { id: 'resp', label: 'Atmung', lang: 'Atemfrequenz', unit: '/min', color: '#3a86c8', fmt: (v) => num(v, 1), art: 'spanne', binMin: 20, woche: 'spanne', nurMitDaten: true },
+  { id: 'spo2', label: 'SpO₂', lang: 'Blutsauerstoff', unit: '%', color: '#3a86c8', fmt: (v) => num(v, 0), deckel: 100, art: 'spanne', binMin: 20, woche: 'spanne', nurMitDaten: true },
+  { id: 'kum', label: 'Last', lang: 'Last, auflaufend', unit: '', color: 'var(--good)', fmt: (v) => num(v), art: 'linie' },
+  { id: 'load', label: 'Last/min', lang: 'Last je Minute', unit: '', color: 'var(--good)', fmt: (v) => num(v, 2), art: 'linie' },
+  { id: 'steps', label: 'Schritte', unit: '', color: 'var(--ink-2)', fmt: (v) => num(v), art: 'balken', binMin: 60, woche: 'balken' },
+  { id: 'energy', label: 'Energie', lang: 'Aktive Energie', unit: 'kcal', color: 'var(--ink-2)', fmt: (v) => num(v), art: 'balken', binMin: 60, woche: 'balken' },
 ];
+
+/** Messungen in Abschnitte fassen: Summe oder Spanne je Abschnitt. Grenzen als Zeitstempel. */
+export function inAbschnitte(points, grenzen, art) {
+  const out = [];
+  let j = 0;
+  const sorted = points.slice().sort((a, b) => a.t - b.t);
+  for (let i = 0; i < grenzen.length - 1; i++) {
+    const t0 = grenzen[i];
+    const t1 = grenzen[i + 1];
+    let n = 0;
+    let sum = 0;
+    let lo = Infinity;
+    let hi = -Infinity;
+    while (j < sorted.length && sorted[j].t < t0) j++;
+    let k = j;
+    while (k < sorted.length && sorted[k].t < t1) {
+      const v = sorted[k].v;
+      if (isNum(v)) { n++; sum += v; if (v < lo) lo = v; if (v > hi) hi = v; }
+      k++;
+    }
+    j = k;
+    if (!n) continue;
+    out.push(art === 'balken' ? { t: t0, t1, v: Math.round(sum * 10) / 10, n } : { t: t0, t1, lo, hi, v: hi, n });
+  }
+  return out;
+}
 
 /**
  * Alle Reihen eines Tages auf einmal: Puls und Last aus model/load.js, Stress aus
@@ -64,6 +96,12 @@ export function daySeries(date, { binMin = 5 } = {}) {
   const steps = index.picked('steps', date);
   const energy = index.picked('energy', date);
   const hrvB = index.picked('hrv', date);
+  // Rohwerte nach Uhrzeit statt nach Kalendertag des Pakets: so erscheinen auch Nachtwerte,
+  // die ein Gerät dem Vortag oder Folgetag zugeordnet hat
+  const roh = (type) => {
+    const w = index.window(type, from, to);
+    return Array.from(w.t, (t, i) => ({ t, v: w.v[i] })).filter((x) => isNum(x.v));
+  };
   // Dieselben Bezugswerte wie die Pipeline: der Ruhepuls aus der Baseline (nicht der
   // Wert dieser Nacht) und der Maximalpuls aus dem Profil oder aus dem Alter.
   const rhr = d.base?.rhr?.median ?? d.rhr ?? d.rhrApple ?? null;
@@ -110,7 +148,10 @@ export function daySeries(date, { binMin = 5 } = {}) {
     last,
     stress,
     // HRV als Einzelmessungen, nicht gemittelt: so viele Punkte, wie das Gerät liefert
-    hrv: hrvB?.t?.length ? Array.from(hrvB.t, (t, i) => ({ t, v: hrvB.v[i] })).filter((x) => isNum(x.v)) : [], // t kann ein Float64Array sein: .map gäbe wieder Zahlen statt Objekte
+    hrv: roh('hrv'),
+    hrRoh: roh('hr'),
+    resp: roh('resp'),
+    spo2: roh('spo2'),
     steps: perHour(steps),
     energy: perHour(energy),
     sleep: d.window || null,
@@ -142,6 +183,9 @@ export function spanSeries(vonDate, bisDate, { binMin = 5 } = {}) {
     last: alles('last'),
     stress: alles('stress'),
     hrv: alles('hrv'),
+    hrRoh: alles('hrRoh'),
+    resp: alles('resp'),
+    spo2: alles('spo2'),
     steps: alles('steps'),
     energy: alles('energy'),
     sleep: null,
@@ -156,7 +200,11 @@ export function spanSeries(vonDate, bisDate, { binMin = 5 } = {}) {
 /** Punkte einer Größe für das Diagramm. */
 function pointsOf(series, metric) {
   if (!series) return [];
-  if (metric.id === 'hr') return series.last.filter((b) => isNum(b.hr)).map((b) => ({ t: b.t, v: b.hr }));
+  if (metric.id === 'hr') {
+    return series.hrRoh?.length ? series.hrRoh : series.last.filter((b) => isNum(b.hr)).map((b) => ({ t: b.t, v: b.hr }));
+  }
+  if (metric.id === 'resp') return series.resp || [];
+  if (metric.id === 'spo2') return series.spo2 || [];
   if (metric.id === 'load') return series.last.map((b) => ({ t: b.t, v: b.load }));
   if (metric.id === 'kum') return series.last.map((b) => ({ t: b.t, v: b.kum }));
   if (metric.id === 'stress') return series.stress.map((b) => ({ t: b.t, v: b.score }));
@@ -166,52 +214,113 @@ function pointsOf(series, metric) {
   return [];
 }
 
-/** Ein Tag als Kurve, mit Schlaf hinterlegt und Trainings markiert. */
+/** Achse auf runde Werte: Schritt 1, 2 oder 5 mal einer Zehnerpotenz, Mitte ebenfalls rund. */
+export function achse(lo, hi, fest = false) {
+  if (fest) return [lo, hi];
+  const spanne = Math.max(1e-9, hi - lo);
+  const roh = spanne / 3;
+  const p = 10 ** Math.floor(Math.log10(roh));
+  const schritt = [1, 2, 5, 10].map((f) => f * p).find((s) => s >= roh) || 10 * p;
+  const a = Math.floor(lo / schritt) * schritt;
+  return [a, Math.max(a + 2 * schritt, Math.ceil(hi / schritt) * schritt)];
+}
+
+/** Grenzen der Abschnitte: am Tag in festen Minuten, über eine Woche je Kalendertag. */
+function grenzenOf(series, woche, binMin) {
+  if (woche) return [...series.tage, series.to];
+  const out = [];
+  for (let t = series.from; t < series.to; t += binMin * MIN) out.push(t);
+  out.push(series.to);
+  return out;
+}
+
+/** Kurzer Trainingsabschnitt? Dann kein Band über die ganze Höhe – das wären nur Striche. */
+const sichtbaresTraining = (w) => (w.durMin || 0) >= 10;
+
+/**
+ * Ein Tag (oder eine Woche) als Diagramm im Stil von Apple Health: Schlaf hinterlegt,
+ * Trainings markiert, je nach Größe Kapseln, Balken, Punkte oder eine Linie.
+ */
 export function DayCurve({ series, metric, höhe = 150, kompakt = false, onWisch = null }) {
-  // Welcher Punkt gerade abgelesen wird: Maus, Finger oder Pfeiltasten
+  // Welcher Abschnitt gerade abgelesen wird: Maus, Finger oder Pfeiltasten
   const [cursor, setCursor] = useState(null);
+  const [breitePx, setBreitePx] = useState(320);
   const boxRef = useRef(null);
+  const svgRef = useRef(null);
   const start = useRef(null);
-  const points = pointsOf(series, metric);
-  if (!points.length || (points.length < 2 && !metric.punkte)) return html`<p class="small muted">Für diesen Tag gibt es keine Messwerte.</p>`;
-  const vals = points.map((p) => p.v);
-  const hi = metric.max ?? (Math.max(...vals) * 1.05 || 1);
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => setBreitePx(el.getBoundingClientRect().width || 320));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const roh = pointsOf(series, metric);
   const woche = series.tage?.length > 1;
-  // Einzelmessungen stauchen sich am oberen Rand, wenn die Achse bei 0 beginnt
-  const lo = metric.punkte ? Math.max(0, Math.min(...vals) - (hi - Math.min(...vals)) * 0.15) : Math.min(0, ...vals);
+  const art = (woche ? metric.woche : null) || metric.art || 'linie';
+  // Abschnitte (Kapseln, Balken) oder Einzelpunkte; beides als Liste mit t (Beginn) und v
+  const items = art === 'spanne' || art === 'balken'
+    ? inAbschnitte(roh, grenzenOf(series, woche, metric.binMin || 60), art)
+    : roh;
+  if (!items.length || (items.length < 2 && art === 'linie')) return html`<p class="small muted">Für diesen Zeitraum gibt es keine Messwerte.</p>`;
+
   const W = 1000;
   const H = höhe;
+  const unten = items.map((p) => (art === 'spanne' ? p.lo : p.v));
+  const oben = items.map((p) => p.v);
+  const minV = Math.min(...unten);
+  const maxV = Math.max(...oben);
+  // Balken und Linien stehen auf null; Kapseln und Punkte bekommen Luft und runde Achsenwerte
+  const [lo, hiRoh] = achse(art === 'balken' || art === 'linie' ? Math.min(0, minV) : Math.max(0, minV - (maxV - minV) * 0.1),
+    metric.max ?? (maxV * 1.04 || 1), metric.max != null);
+  const hi = metric.deckel != null && hiRoh > metric.deckel && maxV <= metric.deckel ? metric.deckel : hiRoh;
   const x = (t) => ((t - series.from) / Math.max(1, series.to - series.from)) * W;
   const y = (v) => H - ((v - lo) / Math.max(1e-9, hi - lo)) * H;
-  // Lücken nicht überbrücken: zwischen zwei Punkten mehr als 20 Minuten heißt „nichts gemessen“
-  const lücke = (metric.gapMin ?? 20) * MIN;
-  let d = '';
-  points.forEach((p, i) => {
-    const neu = i === 0 || p.t - points[i - 1].t > lücke;
-    d += `${neu ? 'M' : 'L'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`;
-  });
-  const flaeche = metric.id === 'kum' ? `${d} L${x(points[points.length - 1].t).toFixed(1)} ${H} L${x(points[0].t).toFixed(1)} ${H} Z` : null;
+  const pxJeEinheit = breitePx / W;
 
-  // Den Punkt unter dem Zeiger finden: der Anteil an der Breite wird zur Uhrzeit,
-  // dazu die nächstgelegene Messung. Funktioniert mit Maus und Finger gleichermaßen.
+  // Linie: Lücken über 20 Minuten nicht überbrücken
+  let d = '';
+  if (art === 'linie') {
+    const lücke = (metric.gapMin ?? 20) * MIN;
+    items.forEach((p, i) => {
+      const neu = i === 0 || p.t - items[i - 1].t > lücke;
+      d += `${neu ? 'M' : 'L'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`;
+    });
+  }
+  const flaeche = art === 'linie' && metric.id === 'kum'
+    ? `${d} L${x(items[items.length - 1].t).toFixed(1)} ${H} L${x(items[0].t).toFixed(1)} ${H} Z` : null;
+
+  // Den Abschnitt (oder Punkt) unter dem Zeiger finden
   const ablesen = (clientX) => {
-    const box = boxRef.current?.getBoundingClientRect();
+    const box = svgRef.current?.getBoundingClientRect();
     if (!box || !box.width) return;
     const anteil = Math.max(0, Math.min(1, (clientX - box.left) / box.width));
     const t = series.from + anteil * (series.to - series.from);
     let best = null;
     let dist = Infinity;
-    for (const p of points) {
-      // Balken stehen für die ganze Stunde, ihr Zeitpunkt ist der Stundenanfang
-      const dt = Math.abs(p.t + (metric.balken ? metric.balken * MIN / 2 : 0) - t);
+    for (const p of items) {
+      const mitte = p.t1 ? (p.t + p.t1) / 2 : p.t;
+      const dt = p.t1 && t >= p.t && t < p.t1 ? 0 : Math.abs(mitte - t);
       if (dt < dist) { dist = dt; best = p; }
     }
-    // Zu weit weg heißt: dort wurde nichts gemessen
-    setCursor(best && dist <= Math.max(lücke, metric.balken ? metric.balken * MIN : 0, 30 * MIN) ? best.t : null);
+    const grenze = woche ? 12 * 3600000 : Math.max(30 * MIN, (metric.binMin || 0) * MIN, art === 'punkte' ? 90 * MIN : 0);
+    setCursor(best && dist <= grenze ? best.t : null);
   };
-  // Gemerkt wird der Zeitpunkt, nicht der Punkt: `pointsOf` baut bei jedem Render neue
-  // Objekte, ein Vergleich über die Identität ginge immer schief.
-  const aktiv = isNum(cursor) ? points.find((p) => p.t === cursor) || null : null;
+  // Gemerkt wird der Zeitpunkt, nicht das Objekt: die Liste wird bei jedem Render neu gebaut
+  const aktiv = isNum(cursor) ? items.find((p) => p.t === cursor) || null : null;
+  const wertText = (p) => (art === 'spanne' && p.n > 1 && p.lo !== p.hi
+    ? `${metric.fmt(p.lo)}–${metric.fmt(p.hi)}` : metric.fmt(art === 'spanne' ? p.lo : p.v));
+  const zeitText = (p) => {
+    if (woche) return p.t1 ? new Date(p.t).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }) : `${wtag(p.t)} ${clock(p.t)}`;
+    return p.t1 ? `${clock(p.t)}–${clock(p.t1)}` : clock(p.t);
+  };
+
+  // Breiten in echten Pixeln: das SVG ist in der Breite gestreckt, Striche mit
+  // vector-effect bleiben aber pixelgenau – so werden Kapselenden rund statt oval.
+  const abschnittPx = (p) => (x(p.t1) - x(p.t)) * pxJeEinheit;
+  const kapselPx = (p) => Math.max(4, Math.min(woche ? 16 : 7, abschnittPx(p) * 0.62));
+
+  const trainings = (series.workouts || []).filter(sichtbaresTraining);
 
   return html`<div class=${`daychart${kompakt ? '' : ' lesbar'}`} ref=${boxRef}
     onPointerMove=${kompakt ? null : (e) => ablesen(e.clientX)}
@@ -232,42 +341,50 @@ export function DayCurve({ series, metric, höhe = 150, kompakt = false, onWisch
     onKeyDown=${kompakt ? null : (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
-      const i = aktiv ? points.indexOf(aktiv) : (e.key === 'ArrowRight' ? -1 : points.length);
-      setCursor(points[Math.max(0, Math.min(points.length - 1, i + (e.key === 'ArrowRight' ? 1 : -1)))]?.t ?? null);
+      const i = aktiv ? items.indexOf(aktiv) : (e.key === 'ArrowRight' ? -1 : items.length);
+      setCursor(items[Math.max(0, Math.min(items.length - 1, i + (e.key === 'ArrowRight' ? 1 : -1)))]?.t ?? null);
     }}
     tabIndex=${kompakt ? null : 0}
     role=${kompakt ? null : 'group'}
-    aria-label=${kompakt ? null : `${metric.label} über den Tag ablesen, mit den Pfeiltasten Stunde für Stunde`}>
-    ${!kompakt && aktiv ? html`<div class="readout tnum" style=${`left:${Math.max(8, Math.min(92, (x(aktiv.t) / W) * 100))}%`}>
-      <b>${metric.fmt(aktiv.v)}${metric.unit ? ` ${metric.unit}` : ''}</b><span>${woche ? `${wtag(aktiv.t)} ` : ''}${clock(aktiv.t)}${metric.balken ? `–${clock(aktiv.t + metric.balken * MIN)}` : ''}</span>
+    aria-label=${kompakt ? null : `${metric.lang || metric.label} ablesen, mit den Pfeiltasten Abschnitt für Abschnitt`}>
+    ${!kompakt && aktiv ? html`<div class="readout tnum" style=${`left:${Math.max(10, Math.min(90, (x(aktiv.t1 ? (aktiv.t + aktiv.t1) / 2 : aktiv.t) / W) * 100))}%`}>
+      <b>${wertText(aktiv)}${metric.unit ? ` ${metric.unit}` : ''}</b><span>${zeitText(aktiv)}</span>
     </div>` : null}
-    ${kompakt ? null : html`<div class="axis-y"><span>${metric.fmt(hi)}</span><span>${metric.fmt(lo)}</span></div>`}
-    <svg viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" style=${`height:${H}px`}
-      aria-label=${`${metric.label} über den Tag, ${metric.fmt(Math.min(...vals))} bis ${metric.fmt(Math.max(...vals))}`}>
+    ${kompakt ? null : html`<div class="axis-y">${[hi, (hi + lo) / 2, lo].map((v, i) => html`<span key=${i}>${metric.max != null || art === 'linie' ? metric.fmt(v) : num(v, Number.isInteger(v) ? 0 : 1)}</span>`)}</div>`}
+    <svg ref=${svgRef} viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" style=${`height:${H}px`}
+      aria-label=${`${metric.lang || metric.label}, ${metric.fmt(minV)} bis ${metric.fmt(maxV)}`}>
       ${(series.sleep ? [series.sleep] : series.schlafzeiten || []).map((w) => html`<rect key=${w[0]} x=${x(w[0])} y="0"
-        width=${Math.max(1, x(w[1]) - x(w[0]))} height=${H} fill="var(--ink)" fill-opacity="0.08" />`)}
-      ${/* Tagesgrenzen in der Wochenansicht */ (series.tage || []).slice(1).map((t) => html`<line key=${t} x1=${x(t)} x2=${x(t)} y1="0" y2=${H}
+        width=${Math.max(1, x(w[1]) - x(w[0]))} height=${H} fill="var(--ink)" fill-opacity="0.06" />`)}
+      ${/* Hilfslinien wie in Apple Health: oben, Mitte, unten */ [0, 0.5, 1].map((f) => html`<line key=${f} x1="0" x2=${W} y1=${f * H} y2=${f * H}
+        stroke="var(--line)" stroke-width="1" stroke-dasharray=${f === 1 ? null : '2 3'} vector-effect="non-scaling-stroke" />`)}
+      ${(series.tage || []).slice(1).map((t) => html`<line key=${t} x1=${x(t)} x2=${x(t)} y1="0" y2=${H}
         stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke" />`)}
       ${metric.id === 'stress' ? LEVELS.filter((l) => l.ab > 0).map((l) => html`<line key=${l.id} x1="0" x2=${W} y1=${y(l.ab)} y2=${y(l.ab)} stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke" />`) : null}
-      ${series.workouts.map((w) => html`<rect key=${w.t} x=${x(w.t)} y="0" width=${Math.max(2, x(w.t + (w.durMin || 0) * MIN) - x(w.t))} height=${H}
-        fill=${w.stress ? 'var(--warn)' : 'var(--accent)'} fill-opacity="0.14" />`)}
+      ${trainings.map((w) => html`<rect key=${w.t} x=${x(w.t)} y="0" width=${Math.max(2, x(w.t + (w.durMin || 0) * MIN) - x(w.t))} height="4"
+        fill=${w.stress ? 'var(--warn)' : 'var(--accent)'} fill-opacity="0.7" />`)}
+      ${aktiv ? html`<line x1=${x(aktiv.t1 ? (aktiv.t + aktiv.t1) / 2 : aktiv.t).toFixed(1)} x2=${x(aktiv.t1 ? (aktiv.t + aktiv.t1) / 2 : aktiv.t).toFixed(1)} y1="0" y2=${H}
+          stroke="var(--ink-2)" stroke-width="1" stroke-opacity="0.5" vector-effect="non-scaling-stroke" />` : null}
       ${flaeche ? html`<path d=${flaeche} fill=${metric.color} fill-opacity="0.18" />` : null}
-      ${metric.balken ? points.filter((pt) => pt.v > 0).map((pt) => {
-        const breite = x(pt.t + metric.balken * MIN) - x(pt.t);
-        return html`<rect key=${pt.t} x=${(x(pt.t) + breite * 0.12).toFixed(1)} y=${y(pt.v).toFixed(1)} width=${(breite * 0.76).toFixed(1)}
-          height=${Math.max(0.5, y(lo) - y(pt.v)).toFixed(1)} fill=${metric.color} fill-opacity=${aktiv && aktiv.t === pt.t ? 0.9 : 0.55} rx="1" />`;
-      }) : html`<path d=${d} fill="none" stroke=${metric.color} stroke-width=${metric.punkte ? 1 : 2} stroke-opacity=${metric.punkte ? 0.5 : 1}
-        stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"
-        stroke-dasharray=${metric.punkte ? '4 4' : null} />`}
-      ${/* Das Diagramm ist in der Breite gestreckt, ein <circle> käme als Ellipse heraus.
-            Runde Strichenden auf Nullsegmenten werden dagegen in echten Pixeln gezeichnet. */
-        metric.punkte ? points.map((pt) => html`<path key=${pt.t} d=${`M${x(pt.t).toFixed(1)} ${y(pt.v).toFixed(1)}l0 0`}
-          stroke=${metric.color} stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke">
-          <title>${clock(pt.t)}: ${metric.fmt(pt.v)}${metric.unit ? ` ${metric.unit}` : ''}</title>
+      ${art === 'linie' ? html`<path d=${d} fill="none" stroke=${metric.color} stroke-width="2"
+        stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />` : null}
+      ${art === 'balken' ? items.map((p) => {
+        const breite = x(p.t1) - x(p.t);
+        const an = aktiv && aktiv.t === p.t;
+        return html`<rect key=${p.t} x=${(x(p.t) + breite * 0.14).toFixed(1)} y=${y(p.v).toFixed(1)} width=${(breite * 0.72).toFixed(1)}
+          height=${Math.max(0.8, y(lo) - y(p.v)).toFixed(1)} fill=${metric.color} fill-opacity=${aktiv ? (an ? 1 : 0.35) : 0.75} />`;
+      }) : null}
+      ${art === 'spanne' ? items.map((p) => {
+        const xm = x((p.t + p.t1) / 2).toFixed(1);
+        const an = aktiv && aktiv.t === p.t;
+        return html`<path key=${p.t} d=${`M${xm} ${y(p.hi).toFixed(1)}L${xm} ${y(p.lo).toFixed(1)}`}
+          stroke=${metric.color} stroke-width=${kapselPx(p)} stroke-linecap="round" stroke-opacity=${aktiv ? (an ? 1 : 0.35) : 0.85}
+          vector-effect="non-scaling-stroke" />`;
+      }) : null}
+      ${art === 'punkte' ? items.map((p) => html`<path key=${p.t} d=${`M${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}l0 0`}
+          stroke=${metric.color} stroke-width=${aktiv && aktiv.t === p.t ? 12 : 8} stroke-linecap="round" vector-effect="non-scaling-stroke">
+          <title>${clock(p.t)}: ${metric.fmt(p.v)}${metric.unit ? ` ${metric.unit}` : ''}</title>
         </path>`) : null}
-      ${aktiv && !metric.balken ? html`<line x1=${x(aktiv.t).toFixed(1)} x2=${x(aktiv.t).toFixed(1)} y1="0" y2=${H}
-          stroke="var(--ink-2)" stroke-width="1" vector-effect="non-scaling-stroke" />
-        <path d=${`M${x(aktiv.t).toFixed(1)} ${y(aktiv.v).toFixed(1)}l0 0`} stroke=${metric.color}
+      ${aktiv && art === 'linie' ? html`<path d=${`M${x(aktiv.t).toFixed(1)} ${y(aktiv.v).toFixed(1)}l0 0`} stroke=${metric.color}
           stroke-width="10" stroke-linecap="round" vector-effect="non-scaling-stroke" />` : null}
     </svg>
     ${kompakt ? null : woche
@@ -430,13 +547,15 @@ export function DaySheet({ date, metric = 'stress', onClose }) {
       </div>
 
       <div class="filterrow" role="group" aria-label="Größe">
-        ${DAY_METRICS.map((x) => html`<button type="button" class="chip small" key=${x.id} title=${x.lang || x.label} aria-pressed=${x.id === mid ? 'true' : 'false'} onClick=${() => setMid(x.id)}>${x.label}</button>`)}
+        ${DAY_METRICS.filter((x) => !x.nurMitDaten || x.id === mid || (series && pointsOf(series, x).length)).map((x) => html`<button type="button" class="chip small" key=${x.id} title=${x.lang || x.label} aria-pressed=${x.id === mid ? 'true' : 'false'} onClick=${() => setMid(x.id)}>${x.label}</button>`)}
       </div>
 
       <div class=${`wischbar${rutsch ? (rutsch > 0 ? ' von-rechts' : ' von-links') : ''}`} key=${`${spanne}-${tag}`}>
         ${series ? html`<${DayCurve} series=${series} metric=${m} höhe=${130} onWisch=${blättern} />` : html`<p class="small muted">Für diesen Tag gibt es keine Daten.</p>`}
       </div>
-      ${werte.length ? html`<p class="tiny muted tnum">${m.fmt(Math.min(...werte))}–${m.fmt(Math.max(...werte))}${m.unit ? ` ${m.unit}` : ''}${m.id === 'kum' ? ` · Ende ${m.fmt(werte[werte.length - 1])}` : ''} · <span class="leg schlaf"></span>Schlaf <span class="leg training"></span>Training</p>` : null}
+      ${werte.length ? html`<p class="tiny muted tnum">${m.art === 'balken'
+        ? `${spanne === 'woche' ? 'Woche' : 'Tag'}: ${m.fmt(werte.reduce((x, y) => x + y, 0))}${m.unit ? ` ${m.unit}` : ''}${spanne === 'woche' ? ` · Ø ${m.fmt(werte.reduce((x, y) => x + y, 0) / Math.max(1, series.teile?.length || 7))} je Tag` : ''}`
+        : `${m.fmt(Math.min(...werte))}–${m.fmt(Math.max(...werte))}${m.unit ? ` ${m.unit}` : ''}${m.id === 'kum' ? ` · Ende ${m.fmt(werte[werte.length - 1])}` : ''}`}${' · '}<span class="leg schlaf"></span>Schlaf <span class="leg training"></span>Training</p>` : null}
 
       ${s ? html`
         <hr class="divider" />

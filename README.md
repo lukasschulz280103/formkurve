@@ -2,7 +2,7 @@
 
 Persönliche Tagesform, Recovery, Schlaf und Strain aus den Daten deines Amazfit Helio Strap, dazu ein kurzer Morgen- und Abendcheck, ein Logbuch für Wasser, Koffein, Glück, Sport, Arbeitszeit und Tagebuch und eine Analyse, welche Gewohnheiten und Umweltfaktoren deine Werte bewegen. Eine Web-App: Jedes Konto besteht aus Name und PIN und liegt verschlüsselt auf dem Gerät. Wer will, verbindet es mit einem Online-Konto (E-Mail und Passwort) und nutzt es auf mehreren Geräten gleichzeitig; die Daten werden vorher auf dem Gerät verschlüsselt. Freunde nutzen denselben Link und legen ihr eigenes Konto an.
 
-Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.17.0.
+Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.24.0.
 
 ## Auf GitHub Pages bringen (kostenlos)
 
@@ -59,7 +59,7 @@ Die Build-Ausgabe nennt es beim Namen („geändert gegenüber dem letzten Build
 
 **Eine Datei ersetzen:** im Repository auf `app.js` klicken → Stift (**Edit**) nur zum Ansehen; besser **Add file → Upload files** und die neue `app.js` hineinziehen, **Commit changes**. Gleicher Name heißt ersetzen.
 
-Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.17.0 aktualisiert".
+Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.24.0 aktualisiert".
 
 **Vollständig einspielen** (bei größeren Updates oder wenn etwas nicht stimmt):
 
@@ -675,7 +675,8 @@ Deshalb zeigt die App jetzt nicht mehr nur eine Zahl: unter „Letzte Nacht“ s
 
 Die Karte **Stress & Tagesverlauf** auf „Heute“ zeigt Mittelwert und Stufe des Stresslevels, die Spitze mit Uhrzeit, wie lange der Tag erhöht war und die Tagesruhe – darunter eine kompakte Kurve. Ein Tipp öffnet das Blatt mit dem ganzen Tag:
 
-- **Sieben Kurven zur Wahl:** Puls, Stress, HRV, Last (auflaufend), Last/min, Schritte und Energie – die beiden letzten als Stundenbalken. HRV erscheint als Punkte mit gestrichelter Verbindung, weil eine durchgezogene Linie bei zwei Messungen je Nacht eine Dichte vortäuschen würde, die es nicht gibt.
+- **Darstellung wie in Apple Health:** Puls, Atemfrequenz und Blutsauerstoff als Kapseln von Minimum bis Maximum (am Tag je 15 bzw. 20 Minuten, in der Woche je Tag), Schritte und Energie als Balken (Stunde bzw. Tag), HRV als Punkte (in der Woche als Spanne je Tag), Stress und Last als Linie. Atmung und Sauerstoff erscheinen nur, wenn es Messwerte gibt.
+- **Nachtwerte nach Uhrzeit:** Die Rohwerte werden über die Uhrzeit gesammelt, nicht über den Kalendertag des Pakets – Werte, die ein Gerät dem Vortag zuordnet, fehlen also nicht. HRV erscheint als Punkte mit gestrichelter Verbindung, weil eine durchgezogene Linie bei zwei Messungen je Nacht eine Dichte vortäuschen würde, die es nicht gibt.
 - **Das Schlaffenster ist hinterlegt**, Trainings sind markiert, Lücken über 20 Minuten werden nicht überbrückt, sondern bleiben Lücken.
 - **Ein Stressband** über 24 Stunden zeigt auf einen Blick, wann der Tag ruhig und wann er angespannt war.
 - **Woher die Last kommt** steht darunter: gemessene Minuten, aus Schritten geschätzter Anteil, Abzug für Stress-Einheiten.
