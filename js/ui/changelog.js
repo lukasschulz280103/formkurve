@@ -1,0 +1,81 @@
+// Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
+// ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
+export const CHANGELOG = [
+  { v: '0.22.0', items: [
+    'Unter Einstellungen → Über Formkurve steht jetzt diese Versionshistorie.',
+  ] },
+  { v: '0.21.0', items: [
+    'Kachelgrößen auf „Heute“: Karten lassen sich klein (halbe Breite, quadratisch), mittel (volle Breite, gleiche Höhe), groß (Breite × Breite) oder als ganze Karte zeigen.',
+    'Die Größe wählst du unter Einstellungen → Startseite je Karte.',
+    'Kleine und mittlere Kacheln zeigen den Kernwert; ein Tipp öffnet die volle Karte.',
+  ] },
+  { v: '0.20.0', items: [
+    'Eigene Einheiten eintragen, auch für einen anderen Tag.',
+    'Trainings nach Sportart filtern, mit Alltime-Statistik und Monatsverlauf je Sportart.',
+    'Tagesverläufe (Puls, Stress, HRV …): zwischen Tagen und Wochen blättern, beim Darüberfahren oder per Pfeiltasten den Wert zur Stunde ablesen.',
+    'Wasser: Ohne Eintrag oder bei einem unvollständigen Tag zählt das als Messlücke, nicht mehr als „zu wenig getrunken“.',
+    'Falsch eingefärbte Streifen beim Antippen von Feldern behoben (iOS-Tap-Markierung).',
+  ] },
+  { v: '0.19.0', items: [
+    'Karte „Stress & Tagesverlauf“ steht sichtbar vor „Letzte Nacht“.',
+    'HRV der letzten 12 Stunden als Verlauf mit jeder einzelnen Messung, Normalband und Schlaf im Hintergrund.',
+    'Prüfung der HRV-Daten: Apple Health liefert von Zepp nur wenige Stichproben je Nacht; dichter wird es nur über die direkte Bluetooth-Verbindung.',
+  ] },
+  { v: '0.18.0', items: [
+    'Strain neu gerechnet aus der Belastung über den ganzen Tag (Banister-Last), auch ein Tag ohne Training kostet etwas.',
+    'Neues Stresslevel aus Puls, Bewegung und HRV: ruhig, leicht, erhöht, hoch.',
+    'Tagesverlauf-Karte und -Blatt mit Puls, Stress und weiteren Werten.',
+  ] },
+  { v: '0.17.0', items: [
+    'Feinschliff an Logbuch, Koffein und Check-in-Zeitpunkt in der Tagesform.',
+  ] },
+  { v: '0.16.0', items: [
+    'Krankheitstage: Die App zeigt, was Infekten typischerweise vorausgeht, und eine persönliche Gefahrenzahl.',
+  ] },
+  { v: '0.15.0', items: [
+    'Geräte direkt über Bluetooth verbinden (Pulssensor ohne Umweg über Apple Health).',
+    'Sicherung: alle Daten in einer Datei, auch zurückspielbar.',
+    'Export im Format HL7 FHIR R4.',
+    'Rundgang durch die App beim ersten Start.',
+    'Freiwillige, anonyme Erkennung von Sport gemeinsam mit anderen.',
+  ] },
+  { v: '0.14.0', items: [
+    'Umweltdaten und Bilder zu Trainings werden zwischen Geräten abgeglichen.',
+    'Beim ersten Start holt jedes verbundene Gerät die Einträge einmal neu.',
+  ] },
+  { v: '0.13.1', items: [
+    'Korrektur: Aktive Energie aus dem Apple-Health-Export war tausendfach zu hoch. Gespeicherte Werte repariert die App beim Start selbst.',
+  ] },
+  { v: '0.13.0', items: [
+    'Trainings bearbeiten: Sportart, Zeit, Dauer, Strecke, Ort, Notiz und bis zu vier Bilder.',
+    'Training ausblenden, zusammenlegen oder als Stress einsortieren; Änderungen lassen sich zurücknehmen.',
+  ] },
+  { v: '0.12.0', items: [
+    'Neue Nachtansicht mit Details zur letzten Nacht.',
+    'Strava-Import.',
+    'Startseite „Heute“ umgebaut.',
+  ] },
+  { v: '0.10.1', items: [
+    'Prüfung der Erkennung an echten Nächten, kleine Korrekturen.',
+  ] },
+  { v: '0.10.0', items: [
+    'Sport wird erkannt und gelernt: „War das Sport?“, mit Rückfrage und Sportarten.',
+  ] },
+  { v: '0.9.0', items: [
+    'Karten auf „Heute“ ein- und ausblendbar.',
+    'Datenprüfung: was fehlt und was deshalb nicht geht.',
+    'Lebensstil (Alkohol, Koffein, Wasser) fließt begründet in die Tagesform ein.',
+  ] },
+  { v: '0.8.1', items: [
+    'Frühwarnungen bei auffälligen Werten.',
+  ] },
+  { v: '0.7.0', items: [
+    'Monatskalender und Logbuch mit Tagebuch.',
+    'Online-Konto: Abgleich zwischen Geräten, Ende-zu-Ende verschlüsselt.',
+    '0.7.1 und 0.7.2: Fehlerkorrekturen.',
+  ] },
+  { v: '0.1.0 – 0.6.0', items: [
+    'Grundversion: Import aus Apple Health, Scores für Tagesform, Schlaf und Erholung, Morgen- und Abendcheck, Konten mit PIN auf dem Gerät, Trends und Einflussanalyse.',
+    'Frühe Versionen sind nachträglich und deshalb knapp zusammengefasst.',
+  ] },
+];

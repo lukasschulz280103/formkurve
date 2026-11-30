@@ -1366,3 +1366,9 @@ button.card { -webkit-appearance: none; appearance: none; width: 100%; font: inh
 .sizeicon.s-mittel { width: 16px; height: 9px; }
 .sizeicon.s-gross { width: 14px; height: 14px; }
 .sizeicon.s-voll { width: 16px; height: 6px; border-bottom-style: dashed; }
+
+/* Versionshistorie */
+.changelog { border-top: 1px solid var(--line, rgba(128,128,128,.25)); padding: 8px 0 2px; }
+.changelog > summary { cursor: pointer; list-style: none; min-height: 32px; display: flex; align-items: center; gap: 8px; }
+.changelog > summary::-webkit-details-marker { display: none; }
+.changelog ul { margin: 6px 0 8px; padding-left: 1.2em; display: grid; gap: 4px; }

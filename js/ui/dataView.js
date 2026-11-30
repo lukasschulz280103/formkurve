@@ -21,6 +21,7 @@ import { PARAMS, DEFAULTS, getPath, setPath, hrMaxOf, clone, ageOf, bmiOf } from
 import { searchPlace, ATTRIBUTION } from '../context/weather.js';
 import { buildBackupZip, readBackup, backupSummary } from '../data/backup.js';
 import { startTour } from './tour.js';
+import { CHANGELOG } from './changelog.js';
 import { contribution, contributionSummary, MIN_N, MIN_SOURCES } from '../model/pool.js';
 import { forgetNegatives } from '../model/detect.js';
 import { sportLabel } from '../model/sports.js';
@@ -1226,6 +1227,13 @@ export function AboutPage() {
         <p>Das Logbuch hält fest, was die Messung nicht sieht: Wasser, Koffein, Glück, Sport, Arbeitszeit und dein Tagebuch. Was dort steht, fragt der Abendcheck nicht noch einmal.</p>
         <p>Die Scores sind eine eigene Heuristik und keine medizinische Bewertung. Die Normalwerte hinter den (i)-Punkten stammen von offiziellen Stellen oder sind als Studie gekennzeichnet. Bei Beschwerden zählt ärztlicher Rat, nicht die App.</p>
         <p class="tiny muted">Enthält Preact und htm (MIT) sowie fflate (MIT). ${ATTRIBUTION}</p>
+      </section>
+      <section class="card stack" aria-label="Versionshistorie">
+        <div class="card-head" style="margin-bottom:0"><h2>Versionshistorie</h2></div>
+        ${CHANGELOG.map((e, i) => html`<details class="changelog" open=${i === 0} key=${e.v}>
+          <summary><b>${e.v}</b>${i === 0 ? html` <span class="tiny muted">aktuell</span>` : null}</summary>
+          <ul class="small ink2">${e.items.map((t) => html`<li>${t}</li>`)}</ul>
+        </details>`)}
       </section>
     </main>`;
 }
