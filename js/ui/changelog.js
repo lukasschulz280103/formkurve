@@ -1,6 +1,12 @@
 // Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
 // ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
 export const CHANGELOG = [
+  { v: '0.26.0', items: [
+    'Amazfit Helio Strap direkt: eigenes Zepp-OS-Protokoll (Anmeldung mit Schlüssel, verschlüsselte Nachrichten, Verlauf holen). Holt Schlaf mit Phasen, HRV, Puls und Schritte je Minute, Ruhepuls, Atemfrequenz, Sauerstoff und Hauttemperatur.',
+    'Funktioniert in der kommenden iPhone-/Android-App und schon jetzt in Chrome am Rechner; Safari auf dem iPhone kann kein Bluetooth.',
+    'Standard: Daten bleiben auf dem Band (Zepp bekommt sie weiter). Löschen vom Band nur auf Wunsch und erst nach geprüfter Prüfsumme und Speichern.',
+    'Profil → Geräte nutzt in der nativen App jetzt CoreBluetooth statt Web Bluetooth.',
+  ] },
   { v: '0.25.0', items: [
     'Eigene Einheit ersetzt die automatisch erkannte: überschneiden sich beide (ab 10 Minuten oder der halben Dauer), zählt nur noch dein Eintrag – auch Teilstücke der Erkennung fallen weg. Löschst du den Eintrag, ist die Messung wieder da.',
     'Verlauf: HRV als Kerze je Nacht (Docht alle Messungen, Körper mittlere Hälfte, Strich Nachtwert), grün im Normalbereich, orange darunter.',

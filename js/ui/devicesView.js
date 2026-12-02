@@ -6,7 +6,9 @@ import { Icon } from './icons.js';
 import { Switch, Segmented } from './components.js';
 import { num, hours } from './format.js';
 import { SPORTS } from '../model/sports.js';
-import { bleStatus, BLE_GRUND, connect, Recording, sdnn } from '../devices/ble.js';
+import { bleStatus, BLE_GRUND, Recording, sdnn } from '../devices/ble.js';
+import { capabilities, platform } from '../platform/index.js';
+import { ZeppCard } from './zeppCard.js';
 
 /** Ein Wert groß, mit Einheit darunter. */
 function Live({ label, wert, einheit, hinweis = null }) {
@@ -19,7 +21,9 @@ function Live({ label, wert, einheit, hinweis = null }) {
 }
 
 export function DevicesPage() {
-  const st = bleStatus();
+  // In der nativen App geht Bluetooth über CoreBluetooth, auch wenn der eingebettete Browser keins hat
+  const caps = capabilities();
+  const st = caps.bluetooth.verfügbar ? { ok: true } : bleStatus();
   const [verbunden, setVerbunden] = useState(null);
   const [bpm, setBpm] = useState(null);
   const [akku, setAkku] = useState(null);
@@ -37,7 +41,7 @@ export function DevicesPage() {
 
   const verbinden = async () => {
     try {
-      const c = await connect({
+      const c = await platform().bluetooth.connect({
         onHeartRate: (m) => {
           setBpm(m.bpm);
           if (m.kontakt !== null) setKontakt(m.kontakt);
@@ -142,13 +146,15 @@ export function DevicesPage() {
         </div>` : null}
       </section>
 
+      <${ZeppCard} />
+
       <section class="card stack">
         <div class="card-head" style="margin-bottom:0"><h2>Was damit geht – und was nicht</h2></div>
         <dl class="textlist">
           <div><dt>Pulsgurte und Sportgeräte</dt><dd>Polar, Garmin, Wahoo, Coospo u. a.: Puls und RR-Intervalle live, daraus die HRV.</dd></div>
-          <div><dt>Amazfit Helio Strap</dt><dd>In Zepp die <b>Pulsübertragung</b> einschalten. Dann kommt der Puls live. Schlaf, nächtliche HRV, Sauerstoff und Schritte laufen weiter über Zepp → Apple Health.</dd></div>
+          <div><dt>Amazfit Helio Strap</dt><dd>Direkt mit Schlüssel (Karte oben): Schlaf, HRV, Puls, Schritte und mehr ohne Umweg. Ohne Schlüssel: in Zepp die <b>Pulsübertragung</b> einschalten, dann geht nur der Puls live.</dd></div>
           <div><dt>Pulsoxymeter, Waagen, Thermometer</dt><dd>Mit Standardprofil lesbar.</dd></div>
-          <div><dt>iPhone</dt><dd>Safari kann kein Bluetooth. Dort bleibt es beim Weg über Apple Health.</dd></div>
+          <div><dt>iPhone</dt><dd>Safari kann kein Bluetooth. Direkt geht es erst in der App (Ordner <code>native/</code>); bis dahin über Apple Health.</dd></div>
         </dl>
         <p class="tiny muted">Verbunden wird nur nach deinem Klick, nie im Hintergrund.</p>
       </section>

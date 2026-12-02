@@ -51,6 +51,12 @@ export function capabilities(global = globalThis) {
       verfügbar: true,
       weg: nativeHealth ? 'healthkit' : 'import',
     },
+    // Amazfit Helio Strap über das Zepp-OS-Protokoll: native immer, im Browser nur mit Web Bluetooth (Chrome)
+    zepp: {
+      verfügbar: ble.ok || nativeBle,
+      weg: nativeBle ? 'native' : ble.ok ? 'web' : null,
+      grund: ble.ok || nativeBle ? null : ble.grund,
+    },
     hintergrund: { verfügbar: env === UMGEBUNG.ios || env === UMGEBUNG.android, weg: nativeBle ? 'native' : null },
     dateien: { verfügbar: true, weg: env === UMGEBUNG.ios || env === UMGEBUNG.android ? 'share' : 'download' },
     backend: { verfügbar: env === UMGEBUNG.labor, weg: env === UMGEBUNG.labor ? 'api' : null },
@@ -74,6 +80,31 @@ export function platform(global = globalThis) {
           return nativeBleAdapter(plugin).connect(opts);
         }
         return bleConnect({ nav: global.navigator, ...opts });
+      },
+    },
+    zepp: {
+      /**
+       * Verbinden, anmelden, Uhr stellen. Liefert { session, akku, name, deviceId }.
+       * `deviceId` (nur native) verbindet ein bekanntes Band ohne Auswahl wieder.
+       */
+      async verbinden({ authKey, deviceId = null, onDisconnect = null, log } = {}) {
+        const { verbinden, webTransport } = await import('../devices/zepp/session.js');
+        let transport;
+        if (caps.zepp.weg === 'native') {
+          const { nativeZeppTransport } = await import('./native-ble.js');
+          transport = await nativeZeppTransport(global.Capacitor.Plugins.BluetoothLe, { deviceId, onDisconnect });
+        } else if (caps.zepp.weg === 'web') {
+          transport = await webTransport(global.navigator, { onDisconnect });
+        } else {
+          throw new Error('Bluetooth ist hier nicht verfügbar');
+        }
+        try {
+          const { session, akku } = await verbinden(transport, authKey, { log });
+          return { session, akku, name: transport.name, deviceId: transport.deviceId || null };
+        } catch (e) {
+          await Promise.resolve(transport.disconnect?.()).catch(() => {});
+          throw e;
+        }
       },
     },
     health: {

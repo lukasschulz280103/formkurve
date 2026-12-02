@@ -31,6 +31,7 @@ sondern dieselbe – nur in einer Hülle, die an die Geräte darf.
 | `js/platform/native-ble.js` | Bluetooth über `@capacitor-community/bluetooth-le`, dieselben GATT-UUIDs und Parser wie im Browser |
 | `js/platform/native-health.js` | HealthKit lesen, Ergebnis im Format des Imports (`{ samples, workouts }`) |
 | `js/devices/ble.js` | die Datenformate der Bluetooth SIG – plattformunabhängig, voll getestet |
+| `js/devices/zepp/` | Amazfit Helio Strap über das Zepp-OS-Protokoll; der Transport dafür ist `nativeZeppTransport` in `js/platform/native-ble.js` |
 
 Die Oberfläche fragt nie den Browser ab, sondern `capabilities()`. Darum bleibt sie
 unverändert, wenn die native Hülle dazukommt.
@@ -44,7 +45,7 @@ unverändert, wenn die native Hülle dazukommt.
 | `NSBluetoothAlwaysUsageDescription` | „Formkurve verbindet sich mit deinem Band oder Pulsgurt, um Puls und HRV zu messen.“ |
 | `NSHealthShareUsageDescription` | „Formkurve liest Puls, HRV, Schlaf, Schritte und Energie aus Health, um deine Tagesform zu berechnen.“ |
 | `NSHealthUpdateUsageDescription` | nur nötig, wenn die App auch nach Health schreiben soll |
-| `UIBackgroundModes` | `bluetooth-central`, wenn während einer Messung der Bildschirm aus sein darf |
+| `UIBackgroundModes` | `bluetooth-central`, wenn während einer Messung oder beim Holen des Verlaufs vom Helio Strap der Bildschirm aus sein darf |
 
 HealthKit braucht außerdem die Capability „HealthKit“ im Xcode-Projekt und einen
 Eintrag in `entitlements`.
@@ -65,3 +66,12 @@ Eintrag in `entitlements`.
 
 Speicher (IndexedDB), Verschlüsselung, Abgleich, Modell und Oberfläche. Die native App
 ist kein zweites Produkt, sondern dieselbe App mit mehr Zugängen.
+
+## Helio Strap in der App testen
+
+1. App wie oben bauen und auf dem iPhone starten (echtes Gerät, der Simulator hat kein Bluetooth).
+2. Zepp-App schließen oder dort Bluetooth ausschalten – sonst hält Zepp die Verbindung.
+3. Profil → Geräte → Amazfit Helio Strap direkt: Schlüssel eintragen, „Band suchen und verbinden“, dann „Verlauf holen“.
+4. Klappt die Anmeldung nicht: „Schlüssel passt nicht“ heißt neu auslesen; eine Zeitüberschreitung heißt meist, dass ein anderes Telefon verbunden ist.
+
+Das Plugin gibt Werte als Hex-Text weiter; `rohClient` in `native-ble.js` übersetzt das. Gebraucht wird nur das rohe Plugin (`Capacitor.Plugins.BluetoothLe`), kein npm-Import im Web-Code.

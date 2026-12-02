@@ -2,7 +2,7 @@
 
 Persönliche Tagesform, Recovery, Schlaf und Strain aus den Daten deines Amazfit Helio Strap, dazu ein kurzer Morgen- und Abendcheck, ein Logbuch für Wasser, Koffein, Glück, Sport, Arbeitszeit und Tagebuch und eine Analyse, welche Gewohnheiten und Umweltfaktoren deine Werte bewegen. Eine Web-App: Jedes Konto besteht aus Name und PIN und liegt verschlüsselt auf dem Gerät. Wer will, verbindet es mit einem Online-Konto (E-Mail und Passwort) und nutzt es auf mehreren Geräten gleichzeitig; die Daten werden vorher auf dem Gerät verschlüsselt. Freunde nutzen denselben Link und legen ihr eigenes Konto an.
 
-Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.25.0.
+Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.26.0.
 
 ## Auf GitHub Pages bringen (kostenlos)
 
@@ -59,7 +59,7 @@ Die Build-Ausgabe nennt es beim Namen („geändert gegenüber dem letzten Build
 
 **Eine Datei ersetzen:** im Repository auf `app.js` klicken → Stift (**Edit**) nur zum Ansehen; besser **Add file → Upload files** und die neue `app.js` hineinziehen, **Commit changes**. Gleicher Name heißt ersetzen.
 
-Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.25.0 aktualisiert".
+Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.26.0 aktualisiert".
 
 **Vollständig einspielen** (bei größeren Updates oder wenn etwas nicht stimmt):
 
@@ -770,9 +770,45 @@ Aus den RR-Intervallen rechnet die App **SDNN und RMSSD** – dieselbe HRV-Grö�
 **Was damit geht und was nicht:**
 
 - **Pulsgurte und Sportgeräte** (Polar, Garmin, Wahoo, Coospo …) – vollständig.
-- **Amazfit Helio Strap**: in der Zepp-App die **Pulsübertragung** einschalten, dann ist das Band ein normaler Pulssensor und hier lesbar. **Nicht** so übertragbar sind Schlafphasen, nächtliche HRV, Sauerstoff und Schritte: die liegen in Zepps eigenem, nicht offengelegtem Protokoll. Für die Nacht bleibt es beim Weg über Zepp und Apple Health.
+- **Amazfit Helio Strap**: ohne Schlüssel nur als Pulssensor (in Zepp die **Pulsübertragung** einschalten). Mit Schlüssel kommt alles direkt, siehe nächster Abschnitt.
 - **iPhone**: Safari hat kein Web Bluetooth. Dort braucht es die native App – ihr Gerüst liegt in [`native/`](native/README.md).
 - Gescannt wird nie im Hintergrund: der Browser zeigt seinen eigenen Auswahldialog, ohne Klick verbindet sich nichts.
+
+## Amazfit Helio Strap direkt (Zepp-OS-Protokoll)
+
+**Profil → Geräte → Amazfit Helio Strap direkt** spricht das eigene Protokoll des Bandes – nicht nur den Standard-Pulsdienst. Damit kommt alles, was sonst nur über Zepp und Apple Health ankommt, direkt in die App:
+
+| Was | Typ im Band | landet als |
+| --- | --- | --- |
+| Schlafphasen (leicht, tief, REM, wach) | `0x48`, eine Nacht je 594 Byte | `sleep` mit Phasen und „im Bett“ |
+| HRV | `0x49` | `hrv` (ms; laut Amazfit RMSSD) |
+| Puls und Schritte je Minute | `0x01`, 8 Byte je Minute | `hr`, `steps` |
+| Ruhepuls | `0x3a` | `rhr` |
+| Atemfrequenz im Schlaf | `0x38` | `resp` |
+| Blutsauerstoff | `0x25` | `spo2` |
+| Hauttemperatur je Minute | `0x2e` | `wtemp` |
+
+Quelle der Werte ist „Helio Strap“, getrennt von „Zepp“ aus Apple Health.
+
+**Wo es geht:** in der nativen App (iPhone und Android, Capacitor-Plugin `@capacitor-community/bluetooth-le`, siehe `native/`) und in Chrome am Rechner. Safari auf dem iPhone hat kein Web Bluetooth.
+
+**Der Schlüssel.** Das Band nimmt nur Verbindungen an, die seinen 16-Byte-Schlüssel kennen. Zepp erzeugt ihn beim Koppeln auf seinen Servern; auslesen lässt er sich mit dem eigenen Zepp-Konto ([Anleitung bei Gadgetbridge](https://gadgetbridge.org/basics/pairing/huami-xiaomi-server/)). Er wird als 32 Hex-Zeichen eingetragen und bleibt im verschlüsselten Gerätespeicher (`kv`, Schlüssel `zepp-helio`), ohne Abgleich und ohne Sicherung. Entkoppeln in Zepp oder Zurücksetzen des Bandes macht ihn ungültig.
+
+**Ablauf einer Verbindung:**
+
+1. Benachrichtigungen auf `…0017` einschalten, Anmeldung über Endpunkt `0x0082`: Schlüsseltausch auf der Kurve **NIST B-163** (sect163r2), daraus Sitzungsschlüssel und Folgenummer; Bestätigung mit AES-128.
+2. Dienstliste (`0x0000`): welche Endpunkte es gibt und welche verschlüsselt sind.
+3. Uhr stellen (`0x0047`) – ohne Zepp tut das sonst niemand, und alle Zeitstempel im Verlauf hängen daran.
+4. Akku (`0x0029`).
+5. Verlauf je Typ über `…0004`/`…0005`: Start ab dem letzten Stand, Daten in nummerierten Paketen, Abschluss mit CRC-32. Gespeichert wird erst nach Prüfung von Länge, Paketfolge und Prüfsumme; danach geht es ab dem letzten Datensatz + 1 Minute weiter (höchstens 12 Runden je Typ). Der Stand je Typ wird gemerkt; der erste Abruf reicht 30 Tage zurück.
+
+**Behalten oder löschen.** Standard ist die Quittung „behalten“ (`03 09`): das Band bietet die Daten weiter an, Zepp bekommt sie also auch noch. Wer „vom Band löschen“ einschaltet, quittiert mit `03 01` – aber nur für Runden mit stimmender Prüfsumme und erst, nachdem Formkurve gespeichert hat.
+
+**Puls live** über den Standarddienst `0x2A37`, gestartet über Endpunkt `0x001D` und jede Sekunde wach gehalten.
+
+**Code:** `js/devices/zepp/` – `b163.js` (Kurve, BigInt), `aes.js` (AES-128-ECB nach FIPS-197), `crc32.js`, `protocol.js` (Rahmen, Verschlüsselung, Zeitstempel, Datensätze), `session.js` (Ablauf über einen beliebigen Transport, dazu Web Bluetooth), `sync.js` (Typen, Stand, Speichern). Der native Transport steht in `js/platform/native-ble.js`. `test/zepp.test.mjs` prüft gegen die Testvektoren der Protokollbeschreibung und mit einem simulierten Band den ganzen Ablauf bis zum Speichern, auch den falschen Schlüssel.
+
+**Herkunft und Rechte.** Das Protokoll ist nicht offiziell dokumentiert. Grundlage sind die Fakten aus der offenen Beschreibung von [OpenCircuit](https://github.com/perezjuanj/OpenCircuit) (`docs/ZEPP_PROTOCOL.md`, am Helio Strap geprüft; Lizenz PolyForm Noncommercial) und die Vorarbeit von [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) (AGPL-3.0). Übernommen sind nur Protokollfakten – UUIDs, Endpunkte, Byte-Layouts – und die dort selbst konstruierten Testvektoren in den Tests; der Code ist eigenständig geschrieben, aus keinem der beiden Projekte kopiert. Mit einer neuen Firmware kann sich das Protokoll ändern.
 
 ## Export in HL7 FHIR R4
 
@@ -848,6 +884,8 @@ Diese Testdaten haben zwei Fehler aufgedeckt, die mit erfundenen Daten unsichtba
 | `js/sync/poolsync.js` | Beitrag abgeben und Modell holen (eigene Sammlung, ohne Personenbezug) |
 | `js/standards/fhir.js` | Export in HL7 FHIR R4: LOINC-Codes, UCUM-Einheiten, Prüfung |
 | `js/devices/ble.js` | Bluetooth: GATT-Profile, IEEE-11073-Zahlen, HRV aus RR-Intervallen, Aufnahme |
+| `js/devices/zepp/` | Helio Strap direkt: Zepp-OS-Protokoll (Anmeldung, Verschlüsselung, Verlauf, Puls live) |
+| `js/ui/zeppCard.js` | Profil → Geräte: Schlüssel, Verbinden, Verlauf holen |
 | `js/platform/*` | Plattformschicht für die native App (Bluetooth, HealthKit) |
 | `js/ui/devicesView.js` | Profil → Geräte: verbinden, live sehen, aufnehmen |
 | `labor/` | Backend und Oberfläche für den PC (eigener Ordner, eigene Tests) |
