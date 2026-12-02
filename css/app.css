@@ -1392,3 +1392,16 @@ button.card { -webkit-appearance: none; appearance: none; width: 100%; font: inh
 dl.textlist { display: grid; gap: 10px; margin: 0; }
 dl.textlist dt { font-weight: 650; font-size: 14px; }
 dl.textlist dd { margin: 2px 0 0; color: var(--ink-2); font-size: 14px; }
+
+/* Geräte: mehrere gleichzeitig */
+.geraet { display: grid; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+.geraet:first-of-type { border-top: 0; padding-top: 4px; }
+.pill { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink-2); }
+.pill.good { background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); }
+.pill.warn { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--ink); }
+.add-opt { border-top: 1px solid var(--line); }
+.add-head { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.add-txt { display: grid; gap: 2px; }
+.add-head::after { content: '›'; font-size: 20px; color: var(--muted); transition: transform 0.15s; }
+.add-head[aria-expanded="true"]::after { transform: rotate(90deg); }
+.add-body { padding: 0 0 12px; }

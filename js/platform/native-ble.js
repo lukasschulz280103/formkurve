@@ -80,9 +80,10 @@ export function rohClient(plugin) {
 export function nativeBleAdapter(plugin) {
   const ble = rohClient(plugin);
   return {
-    async connect({ onHeartRate = null, onPulseOx = null, onBattery = null, onDisconnect = null } = {}) {
+    async connect({ onHeartRate = null, onPulseOx = null, onBattery = null, onDisconnect = null, deviceId = null } = {}) {
       await ble.init();
-      const device = await ble.requestDevice({ services: [uuidOf(GATT.heartRate.service)], optionalServices: [uuidOf(GATT.battery.service), uuidOf(GATT.pulseOx.service)] });
+      // Bekanntes Gerät: direkt verbinden, ohne Auswahl
+      const device = deviceId ? { deviceId, name: null } : await ble.requestDevice({ services: [uuidOf(GATT.heartRate.service)], optionalServices: [uuidOf(GATT.battery.service), uuidOf(GATT.pulseOx.service)] });
       await ble.connect(device.deviceId, onDisconnect);
       const offen = [];
       const abo = async (svc, chr, fn) => {

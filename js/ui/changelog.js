@@ -1,6 +1,13 @@
 // Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
 // ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
 export const CHANGELOG = [
+  { v: '0.27.0', items: [
+    'Mehrere Geräte gleichzeitig: Band, Uhr und Pulsgurt bleiben zugleich verbunden, jedes mit eigener Anzeige und Aufnahme; jedes schreibt unter seinem eigenen Namen.',
+    'Garmin, Coros, Wahoo, Suunto: FIT-Dateien einlesen – Puls, Schritte, Schlafphasen, HRV, Atmung, Sauerstoff, Ruhepuls und Trainings, auch als ZIP.',
+    'Garmin und Apple Watch live über den Standard-Pulsdienst (Garmin „Herzfrequenz übertragen“, Apple Watch über eine Übertragungs-App).',
+    'In der App: Apple Watch oder Garmin direkt aus Apple Health, gefiltert nach Quelle.',
+    'Bekannte Geräte verbinden sich ohne erneute Auswahl, wo das System es erlaubt.',
+  ] },
   { v: '0.26.0', items: [
     'Amazfit Helio Strap direkt: eigenes Zepp-OS-Protokoll (Anmeldung mit Schlüssel, verschlüsselte Nachrichten, Verlauf holen). Holt Schlaf mit Phasen, HRV, Puls und Schritte je Minute, Ruhepuls, Atemfrequenz, Sauerstoff und Hauttemperatur.',
     'Funktioniert in der kommenden iPhone-/Android-App und schon jetzt in Chrome am Rechner; Safari auf dem iPhone kann kein Bluetooth.',

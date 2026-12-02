@@ -23,7 +23,7 @@ export const HK_TYPEN = {
   HKQuantityTypeIdentifierHeartRateVariabilitySDNN: 'hrv',
   HKQuantityTypeIdentifierRespiratoryRate: 'resp',
   HKQuantityTypeIdentifierOxygenSaturation: 'spo2',
-  HKQuantityTypeIdentifierAppleSleepingWristTemperature: 'temp',
+  HKQuantityTypeIdentifierAppleSleepingWristTemperature: 'wtemp',
   HKQuantityTypeIdentifierStepCount: 'steps',
   HKQuantityTypeIdentifierActiveEnergyBurned: 'energy',
   HKQuantityTypeIdentifierBodyMass: 'mass',

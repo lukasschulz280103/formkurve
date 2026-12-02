@@ -313,9 +313,10 @@ export async function verbinden(transport, authKey, opts = {}) {
 
 // --- Web Bluetooth (Chrome am Rechner, Android) --------------------------------------
 
-export async function webTransport(nav = globalThis.navigator, { onDisconnect = null } = {}) {
+export async function webTransport(nav = globalThis.navigator, { onDisconnect = null, deviceId = null } = {}) {
   if (!nav?.bluetooth) throw new ZeppFehler('kein-bluetooth', 'Dieser Browser kann kein Bluetooth');
-  const device = await nav.bluetooth.requestDevice({
+  const bekannt = deviceId && nav.bluetooth.getDevices ? (await nav.bluetooth.getDevices().catch(() => [])).find((d) => d.id === deviceId) : null;
+  const device = bekannt || await nav.bluetooth.requestDevice({
     filters: [{ namePrefix: 'Amazfit Helio' }],
     optionalServices: [0xfee0, 0xfee1, 0x180d, 0x180f, 0x180a],
   });
@@ -332,6 +333,7 @@ export async function webTransport(nav = globalThis.navigator, { onDisconnect = 
   };
   return {
     name: device.name,
+    deviceId: device.id,
     nutzlast: 20, // Chrome sagt die ausgehandelte MTU nicht; 20 ist immer sicher
     async write(uuid, bytes) {
       const c = holen(uuid);

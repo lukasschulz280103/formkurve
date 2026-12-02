@@ -2,7 +2,7 @@
 
 Persönliche Tagesform, Recovery, Schlaf und Strain aus den Daten deines Amazfit Helio Strap, dazu ein kurzer Morgen- und Abendcheck, ein Logbuch für Wasser, Koffein, Glück, Sport, Arbeitszeit und Tagebuch und eine Analyse, welche Gewohnheiten und Umweltfaktoren deine Werte bewegen. Eine Web-App: Jedes Konto besteht aus Name und PIN und liegt verschlüsselt auf dem Gerät. Wer will, verbindet es mit einem Online-Konto (E-Mail und Passwort) und nutzt es auf mehreren Geräten gleichzeitig; die Daten werden vorher auf dem Gerät verschlüsselt. Freunde nutzen denselben Link und legen ihr eigenes Konto an.
 
-Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.26.0.
+Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.27.0.
 
 ## Auf GitHub Pages bringen (kostenlos)
 
@@ -59,7 +59,7 @@ Die Build-Ausgabe nennt es beim Namen („geändert gegenüber dem letzten Build
 
 **Eine Datei ersetzen:** im Repository auf `app.js` klicken → Stift (**Edit**) nur zum Ansehen; besser **Add file → Upload files** und die neue `app.js` hineinziehen, **Commit changes**. Gleicher Name heißt ersetzen.
 
-Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.26.0 aktualisiert".
+Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.27.0 aktualisiert".
 
 **Vollständig einspielen** (bei größeren Updates oder wenn etwas nicht stimmt):
 
@@ -774,9 +774,43 @@ Aus den RR-Intervallen rechnet die App **SDNN und RMSSD** – dieselbe HRV-Grö�
 - **iPhone**: Safari hat kein Web Bluetooth. Dort braucht es die native App – ihr Gerüst liegt in [`native/`](native/README.md).
 - Gescannt wird nie im Hintergrund: der Browser zeigt seinen eigenen Auswahldialog, ohne Klick verbindet sich nichts.
 
+## Mehrere Geräte: Garmin, Apple Watch, Helio und Pulsgurte
+
+**Profil → Geräte** hält eine Liste gekoppelter Geräte, und jedes hat seine eigene Verbindung. Band, Uhr und Pulsgurt können **gleichzeitig** verbunden sein, jedes mit eigener Live-Anzeige und eigener Aufnahme. Die Verbindungen bleiben bestehen, wenn man die Seite verlässt. Jedes Gerät schreibt unter seinem eigenen Namen als Quelle; messen zwei dasselbe, entscheidet die Reihenfolge der Quellen unter **Daten importieren**.
+
+| Gerät | Live | Verlauf | Weg |
+| --- | --- | --- | --- |
+| Amazfit Helio Strap / Ring | Puls | Schlafphasen, HRV, Puls und Schritte je Minute, Ruhepuls, Atmung, SpO₂, Hauttemperatur | eigenes Zepp-OS-Protokoll mit Schlüssel (unten) |
+| Garmin | Puls (Uhr: „Herzfrequenz übertragen“) | Puls, Schritte, Schlafphasen, HRV, Atmung, SpO₂, Ruhepuls, Trainings | Standard-Pulsdienst; Verlauf als **FIT-Dateien** oder über Apple Health |
+| Apple Watch | Puls nur über eine Übertragungs-App auf der Uhr | alles, was die Uhr nach Health schreibt | Apple Health (in der App direkt, im Browser per Export) |
+| Polar, Wahoo, Coros, Whoop, Pulsgurte | Puls mit RR-Abständen → HRV | Coros, Wahoo, Suunto: FIT-Dateien | Standard-Pulsdienst |
+| Oura, Fitbit, Samsung | – | über Apple Health | kein offenes Bluetooth |
+
+**Gerätearten** (`js/devices/manager.js`): `helio`, `puls` (Standard-Pulsdienst), `health` (Apple Health, nach Quellname gefiltert, nur nativ) und FIT-Dateien. Die Liste liegt im Gerätespeicher (`kv`, `geraete`), ohne Abgleich; ein Helio-Eintrag aus 0.26 wird beim ersten Öffnen übernommen. Bekannte Geräte verbinden sich in der App über ihre Geräte-ID ohne Auswahl, in Chrome über `navigator.bluetooth.getDevices()`, wo es das gibt.
+
+**Warum Garmin nicht direkt per Bluetooth:** Garmins eigenes Protokoll (GFDI über „Multi-Link“) ist nur teilweise öffentlich beschrieben ([Gadgetbridge](https://gadgetbridge.org/internals/specifics/garmin-protocol/)); der Abruf der Tagesdateien steht dort nicht, und die einzige Umsetzung ist AGPL-lizenziert und an Garmins Kopplung gebunden. FIT-Dateien sind dagegen offen spezifiziert und liefern dieselben Daten.
+
+### FIT-Dateien (Garmin, Coros, Wahoo, Suunto)
+
+`js/import/fit.js` ist ein eigener kleiner Leser nach der offenen FIT-Protokollbeschreibung: Kopf, Definitions- und Datennachrichten, kompakte Zeitstempel, `timestamp_16`, Entwicklerfelder (übersprungen), aneinandergehängte Dateien und ZIPs. Nachrichten- und Feldnummern sind mit Garmins FIT-SDK-Profil abgeglichen; an dessen Beispieldateien liefert er dieselben Puls- und Zeitwerte wie das SDK.
+
+| FIT-Nachricht | Feld | wird zu |
+| --- | --- | --- |
+| `record` (20) | `heart_rate` | `hr` |
+| `session` (18) | Start, Dauer, Strecke, kcal, Ø/Max-Puls, Sportart | Training |
+| `monitoring` (55) | `heart_rate`, Schrittzähler (Zuwachs je Eintrag) | `hr`, `steps` |
+| `monitoring_hr_data` (211) | Ruhepuls | `rhr` |
+| `spo2_data` (269) | SpO₂ | `spo2` |
+| `sleep_level` (275) | wach, leicht, tief, REM | `sleep` mit Phasen |
+| `respiration_rate` (297) | Atemzüge/min (÷100) | `resp` |
+| `hrv_value` (371) | 5-Minuten-HRV (÷128 ms) | `hrv` |
+| `hrv_status_summary` (370) | Nachtmittel, nur ohne Einzelwerte | `hrv` |
+
+Garmin per Kabel: `GARMIN/Activity`, `GARMIN/Monitor`, `GARMIN/Sleep`; oder in Garmin Connect „Original exportieren“. Einzulesen unter **Profil → Geräte → FIT-Dateien**.
+
 ## Amazfit Helio Strap direkt (Zepp-OS-Protokoll)
 
-**Profil → Geräte → Amazfit Helio Strap direkt** spricht das eigene Protokoll des Bandes – nicht nur den Standard-Pulsdienst. Damit kommt alles, was sonst nur über Zepp und Apple Health ankommt, direkt in die App:
+**Profil → Geräte → Gerät hinzufügen → Amazfit Helio** spricht das eigene Protokoll des Bandes – nicht nur den Standard-Pulsdienst. Damit kommt alles, was sonst nur über Zepp und Apple Health ankommt, direkt in die App:
 
 | Was | Typ im Band | landet als |
 | --- | --- | --- |
@@ -792,7 +826,7 @@ Quelle der Werte ist „Helio Strap“, getrennt von „Zepp“ aus Apple Health
 
 **Wo es geht:** in der nativen App (iPhone und Android, Capacitor-Plugin `@capacitor-community/bluetooth-le`, siehe `native/`) und in Chrome am Rechner. Safari auf dem iPhone hat kein Web Bluetooth.
 
-**Der Schlüssel.** Das Band nimmt nur Verbindungen an, die seinen 16-Byte-Schlüssel kennen. Zepp erzeugt ihn beim Koppeln auf seinen Servern; auslesen lässt er sich mit dem eigenen Zepp-Konto ([Anleitung bei Gadgetbridge](https://gadgetbridge.org/basics/pairing/huami-xiaomi-server/)). Er wird als 32 Hex-Zeichen eingetragen und bleibt im verschlüsselten Gerätespeicher (`kv`, Schlüssel `zepp-helio`), ohne Abgleich und ohne Sicherung. Entkoppeln in Zepp oder Zurücksetzen des Bandes macht ihn ungültig.
+**Der Schlüssel.** Das Band nimmt nur Verbindungen an, die seinen 16-Byte-Schlüssel kennen. Zepp erzeugt ihn beim Koppeln auf seinen Servern; auslesen lässt er sich mit dem eigenen Zepp-Konto ([Anleitung bei Gadgetbridge](https://gadgetbridge.org/basics/pairing/huami-xiaomi-server/)). Er wird als 32 Hex-Zeichen eingetragen und bleibt im verschlüsselten Gerätespeicher (`kv`, Geräteliste `geraete`), ohne Abgleich und ohne Sicherung. Entkoppeln in Zepp oder Zurücksetzen des Bandes macht ihn ungültig.
 
 **Ablauf einer Verbindung:**
 
@@ -885,7 +919,8 @@ Diese Testdaten haben zwei Fehler aufgedeckt, die mit erfundenen Daten unsichtba
 | `js/standards/fhir.js` | Export in HL7 FHIR R4: LOINC-Codes, UCUM-Einheiten, Prüfung |
 | `js/devices/ble.js` | Bluetooth: GATT-Profile, IEEE-11073-Zahlen, HRV aus RR-Intervallen, Aufnahme |
 | `js/devices/zepp/` | Helio Strap direkt: Zepp-OS-Protokoll (Anmeldung, Verschlüsselung, Verlauf, Puls live) |
-| `js/ui/zeppCard.js` | Profil → Geräte: Schlüssel, Verbinden, Verlauf holen |
+| `js/devices/manager.js` | Geräteliste und mehrere gleichzeitige Verbindungen, Aufnahmen, Verlauf holen |
+| `js/import/fit.js` | FIT-Dateien (Garmin, Coros, Wahoo, Suunto) lesen |
 | `js/platform/*` | Plattformschicht für die native App (Bluetooth, HealthKit) |
 | `js/ui/devicesView.js` | Profil → Geräte: verbinden, live sehen, aufnehmen |
 | `labor/` | Backend und Oberfläche für den PC (eigener Ordner, eigene Tests) |

@@ -34,7 +34,7 @@ function ImportSummary({ s }) {
   const types = Object.entries(s.byType || {});
   const unknown = Object.entries(s.unknownTypes || {});
   return html`<div class="stack small">
-    <div class="row between"><b>${s.kind === 'export' ? 'Health-Export' : s.kind === 'demo' ? 'Beispieldaten' : 'Kurzbefehl'}</b><span class="muted">${ago(s.at)}</span></div>
+    <div class="row between"><b>${s.kind === 'export' ? 'Health-Export' : s.kind === 'demo' ? 'Beispieldaten' : s.kind === 'fit' ? `FIT-Dateien${s.quellen?.length ? ` (${s.quellen.join(', ')})` : ''}` : s.kind === 'strava' ? 'Strava' : 'Kurzbefehl'}</b><span class="muted">${ago(s.at)}</span></div>
     <p class="ink2">${num(s.parsed ?? s.used ?? 0)} Werte gelesen, davon ${num(s.added ?? 0)} neu${s.implausible ? `, ${num(s.implausible)} unplausible verworfen` : ''}${s.old ? `, ${num(s.old)} zu alt` : ''}${s.workouts ? `, ${num(s.workouts)} Workouts` : ''}.</p>
     ${types.length ? html`<div class="typegrid">${types.map(([t, n]) => html`<span>${TYPES[t]?.label || t}</span><span class="tnum">${num(n)}</span><span></span>`)}</div>` : null}
     ${unknown.length ? html`<p class="muted">Nicht erkannt: ${unknown.map(([k, n]) => `${k} (${n})`).join(', ')}</p>` : null}

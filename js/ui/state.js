@@ -9,6 +9,7 @@ import { todayKey, addDays, diffDays, dateKey } from '../core/time.js';
 import { setPath } from '../core/config.js';
 import { parseShortcutText } from '../import/shortcut.js';
 import { parseStravaCsv, looksLikeStrava } from '../import/strava.js';
+import { readFitFiles } from '../import/fit.js';
 import { importHealthFile } from '../import/healthExport.js';
 import { fetchContext } from '../context/weather.js';
 import { currentPosition, permissionState, distanceKm } from '../context/location.js';
@@ -635,6 +636,30 @@ export async function importStravaCsv(text) {
   try {
     const added = await state.repo.addSamples([], workouts);
     const summary = { kind: 'strava', ...stats, parsed: stats.used, added, at: Date.now() };
+    await state.repo.finishImport(summary);
+    update({ lastImport: summary });
+    recompute();
+    return summary;
+  } finally {
+    update({ busy: null });
+  }
+}
+
+/**
+ * FIT-Dateien (Garmin, Coros, Wahoo, Suunto, Polar) oder ein ZIP davon übernehmen:
+ * Puls, Schritte, Schlafphasen, HRV, Atmung, Sauerstoff, Ruhepuls und Trainings.
+ */
+export async function importFitFiles(files) {
+  update({ busy: 'Lese FIT-Dateien …' });
+  try {
+    const bytes = [];
+    for (const f of files) bytes.push(new Uint8Array(await f.arrayBuffer()));
+    const r = readFitFiles(bytes);
+    if (!r.samples.length && !r.workouts.length) {
+      throw new Error(r.dateien || r.fehler ? 'In den Dateien steht nichts, was Formkurve braucht.' : 'Keine FIT-Datei gefunden. Garmin legt sie unter GARMIN/Activity, GARMIN/Monitor und GARMIN/Sleep ab.');
+    }
+    const added = await state.repo.addSamples(r.samples, r.workouts);
+    const summary = { kind: 'fit', files: r.dateien, fehler: r.fehler, quellen: r.quellen, parsed: r.samples.length, workouts: r.workouts.length, added, at: Date.now() };
     await state.repo.finishImport(summary);
     update({ lastImport: summary });
     recompute();

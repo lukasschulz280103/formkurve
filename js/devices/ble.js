@@ -265,11 +265,14 @@ export async function connect({
   onBattery = null,
   onDisconnect = null,
   dienste = ['heartRate'],
+  deviceId = null,
 } = {}) {
   const st = bleStatus(nav);
   if (!st.ok) throw new Error(BLE_GRUND[st.grund] || 'Bluetooth geht hier nicht.');
   const haupt = dienste.map((k) => uuidOf(GATT[k].service));
-  const device = await nav.bluetooth.requestDevice({
+  // Ein bekanntes Gerät ohne Auswahldialog wieder verbinden, wo der Browser das erlaubt
+  const bekannt = deviceId && nav.bluetooth.getDevices ? (await nav.bluetooth.getDevices().catch(() => [])).find((d) => d.id === deviceId) : null;
+  const device = bekannt || await nav.bluetooth.requestDevice({
     filters: haupt.map((s) => ({ services: [s] })),
     optionalServices: [uuidOf(GATT.battery.service), uuidOf(GATT.pulseOx.service), uuidOf(GATT.running.service)],
   });

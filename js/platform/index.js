@@ -94,7 +94,7 @@ export function platform(global = globalThis) {
           const { nativeZeppTransport } = await import('./native-ble.js');
           transport = await nativeZeppTransport(global.Capacitor.Plugins.BluetoothLe, { deviceId, onDisconnect });
         } else if (caps.zepp.weg === 'web') {
-          transport = await webTransport(global.navigator, { onDisconnect });
+          transport = await webTransport(global.navigator, { onDisconnect, deviceId });
         } else {
           throw new Error('Bluetooth ist hier nicht verfügbar');
         }
@@ -111,7 +111,10 @@ export function platform(global = globalThis) {
       async read(args) {
         if (caps.health.weg !== 'healthkit') throw new Error('Hier liest die App Apple Health nur über den Export oder den Kurzbefehl.');
         const { healthKitAdapter } = await import('./native-health.js');
-        return healthKitAdapter(global.Capacitor.Plugins.HealthKit).read(args);
+        const hk = healthKitAdapter(global.Capacitor.Plugins.HealthKit);
+        // Ohne Freigabe liefert HealthKit stumm nichts – also jedes Mal sicherstellen (fragt nur beim ersten Mal)
+        await hk.authorize().catch(() => {});
+        return hk.read(args);
       },
     },
   };
