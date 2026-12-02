@@ -38,7 +38,7 @@ export function capabilities(global = globalThis) {
   const env = umgebung(global);
   const ble = bleStatus(global.navigator);
   const nativeBle = Boolean(global.Capacitor?.isPluginAvailable?.('BluetoothLe'));
-  const nativeHealth = Boolean(global.Capacitor?.isPluginAvailable?.('HealthKit'));
+  const nativeHealth = Boolean(global.Capacitor?.isPluginAvailable?.('Health'));
   return {
     umgebung: env,
     bluetooth: {
@@ -108,11 +108,20 @@ export function platform(global = globalThis) {
       },
     },
     health: {
+      /** Leserechte erbitten (iOS fragt nur beim ersten Mal; danach steht es in den Einstellungen). */
+      async verbinden() {
+        if (caps.health.weg !== 'healthkit') throw new Error('Apple Health direkt geht nur in der App. Im Browser: Health-Export importieren.');
+        const { healthKitAdapter } = await import('./native-health.js');
+        const hk = healthKitAdapter(global.Capacitor.Plugins.Health);
+        if (!(await hk.verfuegbar())) throw new Error('Health ist auf diesem Gerät nicht verfügbar.');
+        await hk.authorize();
+        return hk;
+      },
       async read(args) {
         if (caps.health.weg !== 'healthkit') throw new Error('Hier liest die App Apple Health nur über den Export oder den Kurzbefehl.');
         const { healthKitAdapter } = await import('./native-health.js');
-        const hk = healthKitAdapter(global.Capacitor.Plugins.HealthKit);
-        // Ohne Freigabe liefert HealthKit stumm nichts – also jedes Mal sicherstellen (fragt nur beim ersten Mal)
+        const hk = healthKitAdapter(global.Capacitor.Plugins.Health);
+        // Ohne Freigabe liefert Health stumm nichts – also sicherstellen (fragt nur beim ersten Mal)
         await hk.authorize().catch(() => {});
         return hk.read(args);
       },

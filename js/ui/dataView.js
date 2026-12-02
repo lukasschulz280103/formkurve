@@ -1,7 +1,7 @@
 // Unterseiten im Reiter „Profil“: Konto, Daten importieren, Körperdaten, Umwelt, Einstellungen, Backup, Über Formkurve.
 import { html, useState, useRef, useEffect } from '../vendor/preact-htm.js';
 import { APP_VERSION } from '../version.js';
-import { navigate, state, update, sharePool, withdrawPool, loadPoolModel, poolModelNow, importShortcutText, importHealthExport, saveSettings, refreshContext, useCurrentLocation, leaveDemo, resetDemo, toast, recompute, signOut, deleteCurrentAccount, accounts, linkOnline, runSync, onlineReauth, onlineUnlink, onlineDelete, renewRecovery, wipeAllData } from './state.js';
+import { connectHealth, syncHealth, setHealth, healthZustand, navigate, state, update, sharePool, withdrawPool, loadPoolModel, poolModelNow, importShortcutText, importHealthExport, saveSettings, refreshContext, useCurrentLocation, leaveDemo, resetDemo, toast, recompute, signOut, deleteCurrentAccount, accounts, linkOnline, runSync, onlineReauth, onlineUnlink, onlineDelete, renewRecovery, wipeAllData } from './state.js';
 import { InfoButton } from './info.js';
 import { ProfileFields, Avatar, PasswordField, validEmail } from './auth.js';
 import { syncConfig, configSource, parseFirebaseConfig, saveDeviceConfig, clearDeviceConfig, configFileContent, FIRESTORE_RULES } from '../sync/config.js';
@@ -22,6 +22,7 @@ import { searchPlace, ATTRIBUTION } from '../context/weather.js';
 import { buildBackupZip, readBackup, backupSummary } from '../data/backup.js';
 import { startTour } from './tour.js';
 import { CHANGELOG } from './changelog.js';
+import { platform } from '../platform/index.js';
 import { contribution, contributionSummary, MIN_N, MIN_SOURCES } from '../model/pool.js';
 import { forgetNegatives } from '../model/detect.js';
 import { sportLabel } from '../model/sports.js';
@@ -34,7 +35,7 @@ function ImportSummary({ s }) {
   const types = Object.entries(s.byType || {});
   const unknown = Object.entries(s.unknownTypes || {});
   return html`<div class="stack small">
-    <div class="row between"><b>${s.kind === 'export' ? 'Health-Export' : s.kind === 'demo' ? 'Beispieldaten' : s.kind === 'fit' ? `FIT-Dateien${s.quellen?.length ? ` (${s.quellen.join(', ')})` : ''}` : s.kind === 'strava' ? 'Strava' : 'Kurzbefehl'}</b><span class="muted">${ago(s.at)}</span></div>
+    <div class="row between"><b>${s.kind === 'export' ? 'Health-Export' : s.kind === 'demo' ? 'Beispieldaten' : s.kind === 'fit' ? `FIT-Dateien${s.quellen?.length ? ` (${s.quellen.join(', ')})` : ''}` : s.kind === 'strava' ? 'Strava' : s.kind === 'health' ? `Apple Health${s.quellen?.length ? ` (${s.quellen.slice(0, 3).join(', ')})` : ''}` : 'Kurzbefehl'}</b><span class="muted">${ago(s.at)}</span></div>
     <p class="ink2">${num(s.parsed ?? s.used ?? 0)} Werte gelesen, davon ${num(s.added ?? 0)} neu${s.implausible ? `, ${num(s.implausible)} unplausible verworfen` : ''}${s.old ? `, ${num(s.old)} zu alt` : ''}${s.workouts ? `, ${num(s.workouts)} Workouts` : ''}.</p>
     ${types.length ? html`<div class="typegrid">${types.map(([t, n]) => html`<span>${TYPES[t]?.label || t}</span><span class="tnum">${num(n)}</span><span></span>`)}</div>` : null}
     ${unknown.length ? html`<p class="muted">Nicht erkannt: ${unknown.map(([k, n]) => `${k} (${n})`).join(', ')}</p>` : null}
@@ -1049,6 +1050,42 @@ function LaborSenden({ scores, tage }) {
   </div>`;
 }
 
+/** Apple Health direkt (App) – im Browser nur ein Hinweis auf den Export. */
+function HealthDirekt() {
+  const p = platform();
+  const z = healthZustand();
+  const [busy, setBusy] = useState(false);
+  const nativ = p.caps.health.weg === 'healthkit';
+  const tu = (fn) => async () => {
+    setBusy(true);
+    try {
+      const r = await fn();
+      if (r) toast(`Apple Health: ${num(r.gelesen)} Werte gelesen, ${num(r.neu || 0)} neu${r.trainings ? `, ${num(r.trainings)} Trainings` : ''}`);
+    } catch (e) {
+      toast(e.message || 'Hat nicht geklappt', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const quellen = Object.entries(z.letzte?.quellen || {}).sort((a, b) => b[1] - a[1]);
+  return html`<section class="card stack" aria-labelledby="hd-h">
+    <div class="card-head" style="margin-bottom:0"><h2 id="hd-h" class="row" style="gap:6px"><${Icon} name="import" size=${20} />Apple Health direkt</h2>
+      ${z.verbunden ? html`<span class="pill good">verbunden</span>` : null}</div>
+    ${!nativ ? html`<p class="small ink2">Direkt aus Health lesen geht in der App fürs iPhone (und über Health Connect auf Android). Im Browser bleiben Export und Kurzbefehl unten.</p>` : z.verbunden ? html`
+      <p class="small ink2">${z.zuletzt ? `Zuletzt abgeglichen ${ago(z.zuletzt)}.` : 'Noch nicht abgeglichen.'} Beim Öffnen der App holt Formkurve neue Werte von selbst${z.auto === false ? ' – das ist gerade aus' : ''}.</p>
+      <div class="row wrap"><button class="btn small primary" disabled=${busy || state.healthBusy} onClick=${tu(() => syncHealth())}>Jetzt abgleichen</button></div>
+      <div class="list"><div class="list-row"><span class="t">Beim Öffnen automatisch abgleichen</span>
+        <${Switch} id="hd-auto" label="Automatisch abgleichen" checked=${z.auto !== false} onChange=${(v) => setHealth({ auto: v })} />
+        <span class="d">Höchstens alle 15 Minuten, die letzten 36 Stunden noch einmal – Geräte liefern oft verspätet nach.</span></div></div>
+      ${quellen.length ? html`<p class="tiny muted">Quellen beim letzten Abgleich: ${quellen.slice(0, 6).map(([q, n]) => `${q} (${num(n)})`).join(', ')}. Welche gewinnt, wenn zwei dasselbe messen, steht unten unter Quellen.</p>` : null}
+      <p class="tiny muted">Freigaben ändern: iPhone-Einstellungen → Health → Datenzugriff → Formkurve.</p>`
+    : html`
+      <p class="small ink2">Liest Schlaf mit Phasen, HRV, Puls, Ruhepuls, Atmung, Sauerstoff, Schritte, Energie, Gewicht und Trainings direkt aus Health – von allen Geräten, die dorthin schreiben: Apple Watch, Garmin Connect, Zepp, Oura, Withings, Polar und mehr. Gelesen wird nur, geschrieben nichts.</p>
+      <button class="btn small primary" style="justify-self:start" disabled=${busy} onClick=${tu(() => connectHealth())}>Mit Apple Health verbinden</button>
+      <p class="tiny muted">Beim ersten Mal reicht der Abgleich 120 Tage zurück.</p>`}
+  </section>`;
+}
+
 // ---------- Unterseiten ----------
 
 export function AccountPage() {
@@ -1067,6 +1104,7 @@ export function DataPage() {
     <${SubTopbar} title="Daten importieren" sub=${repo.index.lastSample ? `Letzte Messung ${ago(repo.index.lastSample)}` : 'Noch keine Messwerte'} />
     <main class="view">
       <${DemoBanner} />
+      ${state.preview || state.demo ? null : html`<${HealthDirekt} />`}
       <section class="card stack">
         ${state.preview ? html`<p class="small ink2">In dieser Vorschau laufen nur Beispieldaten. Deine echten Daten importierst du in der installierten App auf deinem iPhone; die Anleitung steht in der README.</p>` : html`
         <${PasteImport} />

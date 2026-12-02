@@ -1,4 +1,5 @@
 // Ansicht "Heute": Tagesform, Recovery, Schlaf, Strain, Gründe, Vitalwerte, Umwelt, Hinweise.
+import { ReiseKarte, HealthFrage, StandortFrage } from './prompts.js';
 import { html, useState, useMemo } from '../vendor/preact-htm.js';
 import { state, update, shiftDate, navigate, openCheck, tryDemo, leaveDemo, patchSettings, saveSettings, useCurrentLocation, toast, importShortcutText, setHomeView, firstDataDay } from './state.js';
 import { Dial, Ring, StatusChip, Contributions, RangeBar, Segmented, zoneOf, zoneClass } from './components.js';
@@ -758,6 +759,7 @@ export function TodayView() {
         ${isToday ? html`<${JournalToday} />` : null}
         ${klein('periods') ? kachel('periods') : null}
         ${voll('periods') ? quadrat('periods', html`<${FormPeriods} />`) : null}
+        ${isToday ? html`<${ReiseKarte} /><${HealthFrage} /><${StandortFrage} />` : null}
         <${ProfileHint} />
         <${BackupHint} />
         ${klein('contrib') ? kachel('contrib') : null}

@@ -15,7 +15,7 @@ npm i -D @capacitor/cli @capacitor/core @capacitor/ios
 npx cap init Formkurve app.formkurve --web-dir ../dist/pages
 npx cap add ios
 npm i @capacitor-community/bluetooth-le        # CoreBluetooth
-npm i @perfood/capacitor-healthkit             # HealthKit lesen
+npm i @capgo/capacitor-health                  # Apple Health (iOS) und Health Connect (Android) lesen
 npx cap sync ios && npx cap open ios           # danach in Xcode signieren und starten
 ```
 
@@ -29,7 +29,7 @@ sondern dieselbe – nur in einer Hülle, die an die Geräte darf.
 | --- | --- |
 | `js/platform/index.js` | `capabilities()` sagt, was hier geht und warum nicht; `platform()` gibt die passenden Adapter |
 | `js/platform/native-ble.js` | Bluetooth über `@capacitor-community/bluetooth-le`, dieselben GATT-UUIDs und Parser wie im Browser |
-| `js/platform/native-health.js` | HealthKit lesen, Ergebnis im Format des Imports (`{ samples, workouts }`) |
+| `js/platform/native-health.js` | Apple Health / Health Connect lesen über `@capgo/capacitor-health` (Plugin-Name `Health`), Ergebnis im Format des Imports (`{ samples, workouts }`) |
 | `js/devices/ble.js` | die Datenformate der Bluetooth SIG – plattformunabhängig, voll getestet |
 | `js/devices/zepp/` | Amazfit Helio Strap über das Zepp-OS-Protokoll; der Transport dafür ist `nativeZeppTransport` in `js/platform/native-ble.js` |
 
@@ -44,7 +44,8 @@ unverändert, wenn die native Hülle dazukommt.
 | --- | --- |
 | `NSBluetoothAlwaysUsageDescription` | „Formkurve verbindet sich mit deinem Band oder Pulsgurt, um Puls und HRV zu messen.“ |
 | `NSHealthShareUsageDescription` | „Formkurve liest Puls, HRV, Schlaf, Schritte und Energie aus Health, um deine Tagesform zu berechnen.“ |
-| `NSHealthUpdateUsageDescription` | nur nötig, wenn die App auch nach Health schreiben soll |
+| `NSHealthUpdateUsageDescription` | verlangt das Plugin, auch wenn Formkurve nichts schreibt: „Formkurve schreibt keine Daten nach Health.“ |
+| `NSLocationWhenInUseUsageDescription` | „Formkurve nutzt deinen ungefähren Ort (auf 1 km gerundet) für Wetter, Luftqualität und Pollen und um Reisen zu erkennen.“ |
 | `UIBackgroundModes` | `bluetooth-central`, wenn während einer Messung oder beim Holen des Verlaufs vom Helio Strap der Bildschirm aus sein darf |
 
 HealthKit braucht außerdem die Capability „HealthKit“ im Xcode-Projekt und einen

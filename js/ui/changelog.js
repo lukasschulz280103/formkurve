@@ -1,6 +1,12 @@
 // Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
 // ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
 export const CHANGELOG = [
+  { v: '0.28.0', items: [
+    'Apple Health direkt (in der App): einmal verbinden, dann liest Formkurve Schlaf, HRV, Puls, Ruhepuls, Atmung, Sauerstoff, Schritte, Energie, Gewicht und Trainings selbst – von allen Geräten, die in Health schreiben (Apple Watch, Garmin, Zepp, Oura, Withings, Polar …). Beim Öffnen automatisch, höchstens alle 15 Minuten.',
+    'Frage nach dem Standort auf „Heute“: damit holt Formkurve Wetter, Luftqualität und Pollen.',
+    'Reise erkannt: Wechselt die Zeitzone (oder springt der Ort um mehr als 300 km), fragt die App, ob du gereist bist und wie stark der Jetlag ist. Reisetage zählen nicht zu den Normalwerten.',
+    'Android: dieselbe Health-Anbindung über Health Connect.',
+  ] },
   { v: '0.27.0', items: [
     'Mehrere Geräte gleichzeitig: Band, Uhr und Pulsgurt bleiben zugleich verbunden, jedes mit eigener Anzeige und Aufnahme; jedes schreibt unter seinem eigenen Namen.',
     'Garmin, Coros, Wahoo, Suunto: FIT-Dateien einlesen – Puls, Schritte, Schlafphasen, HRV, Atmung, Sauerstoff, Ruhepuls und Trainings, auch als ZIP.',

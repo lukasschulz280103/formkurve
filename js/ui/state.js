@@ -10,6 +10,9 @@ import { setPath } from '../core/config.js';
 import { parseShortcutText } from '../import/shortcut.js';
 import { parseStravaCsv, looksLikeStrava } from '../import/strava.js';
 import { readFitFiles } from '../import/fit.js';
+import { healthAbgleich, autoFaellig } from '../data/healthSync.js';
+import { zeitzoneJetzt, zonenWechsel, ortsSprung, verschiebungsKlasse } from '../context/travel.js';
+import { platform } from '../platform/index.js';
 import { importHealthFile } from '../import/healthExport.js';
 import { fetchContext } from '../context/weather.js';
 import { currentPosition, permissionState, distanceKm } from '../context/location.js';
@@ -488,7 +491,7 @@ export async function boot({ preview = false } = {}) {
       await enterRepo(repo, { auth: 'in', account: session.account, accounts: list, demo: false }, session.key);
       update({ ready: true });
       requestPersistence();
-      autoContext();
+      beimOeffnen();
       maybeStartTour();
       return;
     } catch (e) {
@@ -530,7 +533,7 @@ export async function signIn(id, pin, remember) {
     const repo = await Repo.open(accounts.accountDbName(account.id), { key });
     await enterRepo(repo, { auth: 'in', account, demo: false, accounts: await accounts.listAccounts(), onboarding: null }, key);
     requestPersistence();
-    autoContext();
+    beimOeffnen();
   } finally {
     update({ busy: null });
   }
@@ -544,7 +547,7 @@ export async function recoverAccount(id, code, pin, remember) {
     const repo = await Repo.open(accounts.accountDbName(account.id), { key });
     await enterRepo(repo, { auth: 'in', account, demo: false, accounts: await accounts.listAccounts(), onboarding: null }, key);
     toast('Neue PIN gespeichert');
-    autoContext();
+    beimOeffnen();
   } finally {
     update({ busy: null });
   }
@@ -792,12 +795,131 @@ export async function useCurrentLocation({ prompt = true, refresh = true } = {})
   const pos = await currentPosition();
   const prev = settings.context.place;
   const moved = !prev || prev.source !== 'gps' || distanceKm(prev, pos) > 25;
+  // Großer Sprung ohne Zeitzonenwechsel: trotzdem nach einer Reise fragen
+  const sprung = prev?.source === 'gps' ? ortsSprung(prev, pos) : null;
+  if (sprung && !state.repo.meta.reise && !state.demo) await state.repo.patchMeta({ reise: { grund: 'ort', km: sprung.km, diffMin: 0, date: todayKey(), at: Date.now() } });
   const place = moved ? { ...pos, source: 'gps', since: todayKey() } : { ...prev, ...pos };
   await saveSettings(setPath(setPath(setPath(settings, 'context.place', place), 'context.enabled', true), 'context.auto', true));
   if (!refresh) return true;
   const firstTime = !state.repo.meta.lastContext;
   await refreshContext({ quiet: true, pastDays: firstTime ? 92 : moved ? 2 : null }).catch(() => {});
   return true;
+}
+
+// ---------- Beim Öffnen und beim Zurückkehren in die App ----------
+
+let resumeAn = false;
+/**
+ * Was bei jedem Öffnen passiert: Zeitzone prüfen (Reise?), Standort und Wetter, Apple Health.
+ * Kehrt man in die App zurück, läuft dasselbe noch einmal – gedrosselt in den Funktionen selbst.
+ */
+export function beimOeffnen() {
+  pruefeZeitzone().catch(() => {});
+  autoContext();
+  autoHealth();
+  if (!resumeAn && typeof document !== 'undefined') {
+    resumeAn = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.repo && !state.demo) {
+        pruefeZeitzone().catch(() => {});
+        autoContext();
+        autoHealth();
+      }
+    });
+  }
+}
+
+// ---------- Apple Health direkt (nur in der App) ----------
+
+export const healthZustand = () => state.repo?.meta?.health || {};
+
+/** Mit Health verbinden: Freigabe erbitten, dann gleich abgleichen. */
+export async function connectHealth() {
+  await platform().health.verbinden();
+  await state.repo.patchMeta({ health: { ...healthZustand(), verbunden: true, auto: true, gefragt: true } });
+  return syncHealth();
+}
+
+export async function syncHealth({ quiet = false } = {}) {
+  if (state.healthBusy) return null;
+  const p = platform();
+  if (p.caps.health.weg !== 'healthkit') throw new Error('Apple Health direkt geht nur in der App.');
+  update({ healthBusy: true, ...(quiet ? {} : { busy: 'Lese Apple Health …' }) });
+  try {
+    const adapter = await p.health.verbinden();
+    const { zustand, zusammenfassung } = await healthAbgleich({
+      adapter,
+      zustand: healthZustand(),
+      speichern: (samples, workouts) => state.repo.addSamples(samples, workouts),
+      onFortschritt: quiet ? undefined : (ratio) => update({ progress: { ratio } }),
+    });
+    await state.repo.patchMeta({ health: { ...zustand, letzte: zusammenfassung } });
+    const summary = { kind: 'health', parsed: zusammenfassung.gelesen, added: zusammenfassung.neu, workouts: zusammenfassung.trainings, byType: zusammenfassung.jeTyp, quellen: Object.keys(zusammenfassung.quellen), at: Date.now() };
+    await state.repo.finishImport(summary);
+    update({ lastImport: summary });
+    recompute();
+    return zusammenfassung;
+  } finally {
+    update({ healthBusy: false, ...(quiet ? {} : { busy: null, progress: null }) });
+  }
+}
+
+export async function setHealth(patch) {
+  await state.repo.patchMeta({ health: { ...healthZustand(), ...patch } });
+  update({ version: state.version + 1 });
+}
+
+/** Still im Hintergrund, höchstens alle 15 Minuten. */
+export function autoHealth() {
+  try {
+    if (!state.repo || state.demo || state.preview) return;
+    if (platform().caps.health.weg !== 'healthkit') return;
+    if (!autoFaellig(healthZustand())) return;
+    syncHealth({ quiet: true }).catch(() => {});
+  } catch {
+    // Health ist ein Zusatz
+  }
+}
+
+// ---------- Reise und Jetlag ----------
+
+/** Zeitzone mit dem letzten Stand vergleichen; bei einem Wechsel eine Reisefrage vormerken. */
+export async function pruefeZeitzone(jetzt = new Date()) {
+  const repo = state.repo;
+  if (!repo || state.demo) return null;
+  const neu = { ...zeitzoneJetzt(jetzt), at: jetzt.getTime() };
+  const alt = repo.meta.tz;
+  const w = zonenWechsel(alt, neu);
+  const patch = { tz: neu };
+  if (w && !repo.meta.reise) patch.reise = { ...w, grund: 'zeitzone', date: todayKey(), at: jetzt.getTime() };
+  if (!alt || alt.zone !== neu.zone || alt.offsetMin !== neu.offsetMin || patch.reise) {
+    await repo.patchMeta(patch);
+    if (patch.reise) update({ version: state.version + 1 });
+  }
+  return patch.reise || null;
+}
+
+/**
+ * Antwort auf die Reisefrage. Bei „ja“ steht der Tag als Reisetag im Abendcheck (A12) und
+ * zählt nicht zur Baseline; die Zeitverschiebung als S11, das Jetlag-Gefühl (0–2) als JL.
+ * Der Abendcheck selbst bleibt offen – die Antworten werden nur ergänzt.
+ */
+export async function answerTravel(reise, jetlag = null) {
+  const repo = state.repo;
+  const r = repo.meta.reise;
+  if (!r) return;
+  if (reise) {
+    const date = r.date || todayKey();
+    const prev = repo.survey.get(date) || { a: {}, ts: {}, backfilled: {} };
+    const a12 = Array.isArray(prev.a.A12) ? prev.a.A12.filter((x) => x !== 'keines') : [];
+    if (!a12.includes('reise')) a12.push('reise');
+    const a = { ...prev.a, A12: a12 };
+    if (r.diffMin) a.S11 = verschiebungsKlasse(r.diffMin);
+    if (jetlag != null) a.JL = jetlag;
+    await repo.saveSurvey(date, { ...prev, a });
+  }
+  await repo.patchMeta({ reise: null, reiseLetzte: { ...r, antwort: reise, jetlag } });
+  recompute();
 }
 
 /** Beim Start: Standort im Hintergrund prüfen und Umweltdaten aktualisieren. */

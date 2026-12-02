@@ -2,7 +2,7 @@
 
 Persönliche Tagesform, Recovery, Schlaf und Strain aus den Daten deines Amazfit Helio Strap, dazu ein kurzer Morgen- und Abendcheck, ein Logbuch für Wasser, Koffein, Glück, Sport, Arbeitszeit und Tagebuch und eine Analyse, welche Gewohnheiten und Umweltfaktoren deine Werte bewegen. Eine Web-App: Jedes Konto besteht aus Name und PIN und liegt verschlüsselt auf dem Gerät. Wer will, verbindet es mit einem Online-Konto (E-Mail und Passwort) und nutzt es auf mehreren Geräten gleichzeitig; die Daten werden vorher auf dem Gerät verschlüsselt. Freunde nutzen denselben Link und legen ihr eigenes Konto an.
 
-Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.27.0.
+Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.28.0.
 
 ## Auf GitHub Pages bringen (kostenlos)
 
@@ -59,7 +59,7 @@ Die Build-Ausgabe nennt es beim Namen („geändert gegenüber dem letzten Build
 
 **Eine Datei ersetzen:** im Repository auf `app.js` klicken → Stift (**Edit**) nur zum Ansehen; besser **Add file → Upload files** und die neue `app.js` hineinziehen, **Commit changes**. Gleicher Name heißt ersetzen.
 
-Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.27.0 aktualisiert".
+Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.28.0 aktualisiert".
 
 **Vollständig einspielen** (bei größeren Updates oder wenn etwas nicht stimmt):
 
@@ -774,6 +774,26 @@ Aus den RR-Intervallen rechnet die App **SDNN und RMSSD** – dieselbe HRV-Grö�
 - **iPhone**: Safari hat kein Web Bluetooth. Dort braucht es die native App – ihr Gerüst liegt in [`native/`](native/README.md).
 - Gescannt wird nie im Hintergrund: der Browser zeigt seinen eigenen Auswahldialog, ohne Klick verbindet sich nichts.
 
+## Apple Health direkt (in der App)
+
+In der App fürs iPhone liest Formkurve Health selbst – ohne Export und ohne Kurzbefehl. Das ist der Weg für alle Geräte ohne offene Bluetooth-Schnittstelle: Sie schreiben nach Health (Apple Watch, Garmin Connect, Zepp, Oura, Withings, Polar Flow, Whoop …), Formkurve liest dort. Auf Android geht dasselbe über Health Connect.
+
+- **Verbinden:** auf „Heute“ (einmalige Frage) oder unter **Profil → Daten importieren → Apple Health direkt**. iOS fragt einmal nach den Leserechten; geschrieben wird nichts.
+- **Was gelesen wird:** Puls, Ruhepuls, HRV (SDNN), Atemfrequenz, Sauerstoff, Schritte, aktive Energie, Gewicht, Körpertemperatur, Schlaf mit Phasen und Trainings – jeweils mit der Quelle, die das Gerät eingetragen hat. Messen zwei Quellen dasselbe, entscheidet die Reihenfolge unter **Quellen**.
+- **Wann:** beim ersten Mal 120 Tage zurück; danach bei jedem Öffnen und jedem Zurückkehren in die App, höchstens alle 15 Minuten, ab dem letzten Stand mit 36 Stunden Überlappung (Geräte liefern oft verspätet nach). Abschaltbar.
+- **Technik:** Plugin [`@capgo/capacitor-health`](https://capgo.app/docs/plugins/health/) (MPL-2.0, Name `Health`), Adapter in `js/platform/native-health.js`, Abgleich in `js/data/healthSync.js`. Gelesen wird in Wochenstücken ohne Mengengrenze; ein abgelehnter Typ liefert einfach nichts.
+
+## Reise und Jetlag
+
+Bei jedem Öffnen vergleicht die App die Zeitzone des Geräts mit dem letzten Stand (`js/context/travel.js`). Wechselt die Zone **und** die Uhrzeit um mindestens eine Stunde, kommt auf „Heute“ die Frage „Bist du gereist?“ – eine Sommerzeitumstellung oder Berlin → Paris löst nichts aus. Mit Standort-Erlaubnis zählt auch ein Ortssprung über 300 km.
+
+- **Ja, Reise:** Der Tag steht als Reisetag im Abendcheck (`A12 = reise`) und zählt nicht zur Baseline; die Zeitverschiebung landet als `S11` (1–3 h oder mehr als 3 h). Der Abendcheck selbst bleibt offen.
+- **Jetlag:** ab 2 h Verschiebung fragt die App nach dem Gefühl (kaum, etwas, stark → `JL` 0–2) und nennt die Faustregel: etwa einen Tag je Stunde, nach Osten länger.
+
+## Standort und Wetter
+
+Ist der Standort noch nicht freigegeben, fragt „Heute“ einmal danach. Mit Erlaubnis holt Formkurve Temperatur, Luftfeuchte, Feinstaub und Pollen (Open-Meteo) und erkennt Reisen; die Koordinate wird auf etwa 1 km gerundet und nur so verschickt. In der App braucht es dafür `NSLocationWhenInUseUsageDescription` (siehe `native/README.md`).
+
 ## Mehrere Geräte: Garmin, Apple Watch, Helio und Pulsgurte
 
 **Profil → Geräte** hält eine Liste gekoppelter Geräte, und jedes hat seine eigene Verbindung. Band, Uhr und Pulsgurt können **gleichzeitig** verbunden sein, jedes mit eigener Live-Anzeige und eigener Aufnahme. Die Verbindungen bleiben bestehen, wenn man die Seite verlässt. Jedes Gerät schreibt unter seinem eigenen Namen als Quelle; messen zwei dasselbe, entscheidet die Reihenfolge der Quellen unter **Daten importieren**.
@@ -921,6 +941,9 @@ Diese Testdaten haben zwei Fehler aufgedeckt, die mit erfundenen Daten unsichtba
 | `js/devices/zepp/` | Helio Strap direkt: Zepp-OS-Protokoll (Anmeldung, Verschlüsselung, Verlauf, Puls live) |
 | `js/devices/manager.js` | Geräteliste und mehrere gleichzeitige Verbindungen, Aufnahmen, Verlauf holen |
 | `js/import/fit.js` | FIT-Dateien (Garmin, Coros, Wahoo, Suunto) lesen |
+| `js/data/healthSync.js` | Abgleich mit Apple Health / Health Connect: Zeitraum, Überlappung, Automatik |
+| `js/context/travel.js` | Zeitzonen- und Ortswechsel erkennen, Jetlag-Faustregel |
+| `js/ui/prompts.js` | Fragen auf „Heute“: Reise, Apple Health, Standort |
 | `js/platform/*` | Plattformschicht für die native App (Bluetooth, HealthKit) |
 | `js/ui/devicesView.js` | Profil → Geräte: verbinden, live sehen, aufnehmen |
 | `labor/` | Backend und Oberfläche für den PC (eigener Ordner, eigene Tests) |
