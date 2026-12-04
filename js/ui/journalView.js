@@ -3,7 +3,7 @@ import { html, useState, useEffect, useRef, useMemo } from '../vendor/preact-htm
 import { state, update, changeJournal, openJournal, toast, patchSettings } from './state.js';
 import { DemoBanner } from './today.js';
 import { ChartCard, RANGES } from './trends.js';
-import { Segmented, Stepper, Switch } from './components.js';
+import { Segmented, Stepper, Switch, ZeitFeld } from './components.js';
 import { TimeChart } from './charts.js';
 import { Icon } from './icons.js';
 import { InfoButton } from './info.js';
@@ -99,8 +99,8 @@ function CardHead({ id, icon, title, k, value, right, extra }) {
 }
 
 function TimeField({ value, onChange, id }) {
-  return html`<input id=${id} class="field" type="time" value=${J.clockOf(value)} onChange=${(e) => {
-    const at = J.atFromInput(e.currentTarget.value);
+  return html`<${ZeitFeld} id=${id} value=${J.clockOf(value)} onChange=${(v) => {
+    const at = J.atFromInput(v);
     if (at) onChange(at);
   }} />`;
 }
@@ -135,7 +135,7 @@ function EntryEditor({ date, entry, onClose }) {
       ${J.CAFFEINE_KINDS.map((k) => html`<button type="button" class="chip small" aria-pressed=${draft.kind === k.id ? 'true' : 'false'} onClick=${() => set({ kind: k.id, mg: draft.kind === k.id ? draft.mg : k.mg })}>${k.label}</button>`)}
     </div>` : null}
     ${t === 'sport' ? html`<div class="chips" role="group" aria-label="Art">
-      <${SportPicker} id="j-sport" value=${draft.sport || draft.kind} onChange=${(v) => set({ sport: v, kind: coarseKind(v) })} top=${['kraft', 'laufen', 'fussball', 'radfahren']} />
+      <${SportPicker} id="j-sport" value=${draft.sport || draft.kind} onChange=${(v) => set({ sport: v, kind: coarseKind(v) })} />
     </div>` : null}
     <div class="j-edit-row">
       <label class="field-label" style="font-weight:600">Uhrzeit<${TimeField} value=${draft.at} onChange=${(at) => set({ at })} /></label>

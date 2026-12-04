@@ -9,7 +9,9 @@ import { todayKey, addDays, diffDays, dateKey } from '../core/time.js';
 import { setPath } from '../core/config.js';
 import { parseShortcutText } from '../import/shortcut.js';
 import { parseStravaCsv, looksLikeStrava } from '../import/strava.js';
-import { readFitFiles } from '../import/fit.js';
+import { readFitFiles, istFit } from '../import/fit.js';
+import { readTrack, istTrack } from '../import/track.js';
+import { unzipSync, gunzipSync, strFromU8 } from '../vendor/fflate.js';
 import { healthAbgleich, autoFaellig } from '../data/healthSync.js';
 import { zeitzoneJetzt, zonenWechsel, ortsSprung, verschiebungsKlasse } from '../context/travel.js';
 import { platform } from '../platform/index.js';
@@ -23,7 +25,7 @@ import { emptyDay } from '../journal/journal.js';
 import { monthOf, shiftMonth } from '../model/calendar.js';
 import { pendingChecks } from '../survey/engine.js';
 
-export const ROUTES = ['heute', 'logbuch', 'verlauf', 'profil'];
+export const ROUTES = ['heute', 'logbuch', 'training', 'verlauf', 'profil'];
 // Unterseiten im Reiter „Profil“
 export const PROFILE_PAGES = ['einsichten', 'konto', 'daten', 'geraete', 'koerper', 'umwelt', 'einstellungen', 'backup', 'info'];
 // Frühere Reiter (bis Version 0.5.0) und ihre neue Stelle, damit alte Links und Lesezeichen weiter passen
@@ -686,6 +688,100 @@ export async function importShortcutText(text) {
     await state.repo.finishImport(summary);
     update({ lastImport: summary });
     recompute();
+    return summary;
+  } finally {
+    update({ busy: null });
+  }
+}
+
+/**
+ * Eine oder mehrere Dateien aus irgendeiner Sport-App: erkennt selbst, was es ist.
+ *   .fit / .fit.gz            Garmin, Coros, Wahoo, Suunto, Zwift
+ *   .gpx / .tcx (auch .gz)    Strava, Komoot, Polar Flow, Runtastic, Nike, Garmin Connect
+ *   activities.csv            Strava-Export (Liste aller Trainings)
+ *   .zip                      Strava-Gesamtexport, Garmin-Ordner, Apple-Health-Export
+ * Liefert eine Zusammenfassung; der Apple-Health-Export geht an seinen eigenen Import.
+ */
+export async function importDateien(files) {
+  const fit = [];
+  const tracks = [];
+  let csv = null;
+  let health = null;
+  const pruefe = (name, bytes) => {
+    let b = bytes;
+    let n = name.toLowerCase();
+    if (n.endsWith('.gz')) {
+      try { b = gunzipSync(b); } catch { return; }
+      n = n.slice(0, -3);
+    }
+    if (n.endsWith('.fit') || istFit(b)) fit.push(b);
+    else if (n.endsWith('.gpx') || n.endsWith('.tcx')) tracks.push({ name: n, text: strFromU8(b) });
+    else if (n.endsWith('.csv')) {
+      const text = strFromU8(b);
+      if (looksLikeStrava(text)) csv = text;
+    }
+  };
+  update({ busy: 'Lese Dateien …' });
+  try {
+    for (const f of files) {
+      const name = f.name || '';
+      if (/\.zip$/i.test(name)) {
+        // Der Apple-Health-Export heißt export.zip und ist groß; er hat seinen eigenen, schonenden Leser
+        if (/^export(\s*\(\d+\))?\.zip$/i.test(name) || f.size > 150 * 1024 * 1024) {
+          health = f;
+          continue;
+        }
+        const inhalt = unzipSync(new Uint8Array(await f.arrayBuffer()), { filter: (d) => /\.(fit|gpx|tcx|csv|xml)(\.gz)?$/i.test(d.name) });
+        if (Object.keys(inhalt).some((x) => /export\.xml$/i.test(x))) { health = f; continue; }
+        for (const [n, b] of Object.entries(inhalt)) pruefe(n.split('/').pop(), b);
+      } else if (/\.xml$/i.test(name)) {
+        health = f;
+      } else {
+        pruefe(name, new Uint8Array(await f.arrayBuffer()));
+      }
+    }
+    const samples = [];
+    const workouts = [];
+    const quellen = new Set();
+    let dateien = 0;
+    if (fit.length) {
+      const r = readFitFiles(fit);
+      samples.push(...r.samples);
+      workouts.push(...r.workouts);
+      r.quellen.forEach((q) => quellen.add(q));
+      dateien += r.dateien;
+    }
+    for (const t of tracks) {
+      const r = readTrack(t.text, { dateiname: t.name });
+      if (!r) continue;
+      samples.push(...r.samples);
+      workouts.push(...r.workouts);
+      quellen.add(r.quelle);
+      dateien++;
+    }
+    // Im Strava-Export stehen die Trainings in der CSV mit richtiger Sportart und Namen;
+    // aus den einzelnen Dateien kommt dann nur noch der Pulsverlauf, sonst stünde jedes doppelt da
+    if (csv) {
+      const { workouts: sw } = parseStravaCsv(csv);
+      workouts.length = 0;
+      workouts.push(...sw);
+      quellen.add('Strava');
+      dateien++;
+    }
+    let added = 0;
+    if (samples.length || workouts.length) added = await state.repo.addSamples(samples, workouts);
+    const summary = { kind: 'dateien', files: dateien, quellen: [...quellen], parsed: samples.length, workouts: workouts.length, added, at: Date.now() };
+    if (dateien) {
+      await state.repo.finishImport(summary);
+      update({ lastImport: summary });
+      recompute();
+    }
+    update({ busy: null });
+    if (health) {
+      const h = await importHealthExport(health);
+      return { ...summary, health: h };
+    }
+    if (!dateien) throw new Error('In den Dateien war nichts Lesbares. Erkannt werden FIT, GPX, TCX, die Strava-activities.csv, ZIPs davon und der Apple-Health-Export.');
     return summary;
   } finally {
     update({ busy: null });

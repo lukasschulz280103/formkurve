@@ -166,3 +166,41 @@ export function Confidence({ level }) {
 export function Progress({ ratio }) {
   return html`<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round((ratio || 0) * 100)}><i style=${`width:${Math.round((ratio || 0) * 100)}%`}></i></div>`;
 }
+
+// ---------- Uhrzeit in 5-Minuten-Schritten ----------
+
+/** „07:23“ → „07:25“: auf 5 Minuten gerundet (23:58 → 23:55, nie über Mitternacht). */
+export function rund5(hhmm) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(hhmm || ''));
+  if (!m) return '';
+  const min = Math.min(23 * 60 + 55, Math.round((Number(m[1]) * 60 + Number(m[2])) / 5) * 5);
+  return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+}
+
+const STUNDEN = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const MINUTEN = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
+
+/**
+ * Uhrzeit wählen, nur in 5-Minuten-Schritten. Zwei Auswahllisten statt <input type="time">:
+ * Safari auf dem iPhone ignoriert `step` am Zeitfeld und ließe jede Minute zu.
+ * `leer` erlaubt „keine Angabe“ (optionale Fragen).
+ */
+export function ZeitFeld({ id, value, onChange, leer = false, prefilled = false, label = 'Uhrzeit' }) {
+  const v = rund5(value);
+  const [h, m] = v ? v.split(':') : ['', ''];
+  const setze = (nh, nm) => {
+    if (nh === '' && leer) return onChange(undefined);
+    onChange(`${nh || '12'}:${nm || '00'}`);
+  };
+  return html`<span class=${`zeitfeld${prefilled ? ' prefilled-field' : ''}`} role="group" aria-label=${label}>
+    <select id=${id} class="field" value=${h} aria-label="Stunde" onChange=${(e) => setze(e.currentTarget.value, m)}>
+      ${leer || !v ? html`<option value="">–</option>` : null}
+      ${STUNDEN.map((x) => html`<option key=${x} value=${x}>${x}</option>`)}
+    </select>
+    <span aria-hidden="true">:</span>
+    <select class="field" value=${m} aria-label="Minute" disabled=${!h} onChange=${(e) => setze(h, e.currentTarget.value)}>
+      ${!v ? html`<option value="">–</option>` : null}
+      ${MINUTEN.map((x) => html`<option key=${x} value=${x}>${x}</option>`)}
+    </select>
+  </span>`;
+}

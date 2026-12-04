@@ -4,9 +4,10 @@ import { html, useState, useEffect, useRef } from '../vendor/preact-htm.js';
 import { state, changeJournal, toast } from './state.js';
 import { num } from './format.js';
 import { Icon } from './icons.js';
+import { Stepper, ZeitFeld, rund5 } from './components.js';
 import { isNum } from '../core/stats.js';
 import { SPORT, coarseKind, sportLabel } from '../model/sports.js';
-import { SportPicker } from './workouts.js';
+import { SportPicker, zuletztSportarten, ueblicheDauer } from './workouts.js';
 import { setPatch, clearPatch } from '../journal/sessions.js';
 import * as J from '../journal/journal.js';
 
@@ -59,10 +60,12 @@ export function Photo({ id, alt = '', onRemove = null }) {
  * Ein leeres Formular für eine neue Einheit – an jedem beliebigen Tag.
  * `SessionEdit` erkennt es an `neu: true` und legt beim Speichern an, statt zu ändern.
  */
-export function blankSession(date = null, uhr = '18:00') {
+export function blankSession(date = null, uhr = '18:00', sport = null) {
   const tag = date || J.journalToday();
   const t = new Date(`${tag}T${uhr}:00`).getTime();
-  return { neu: true, eigen: true, date: tag, sport: 'kraft', t, durMin: 45, km: null, note: '', place: '', photos: [] };
+  // Vorbelegt mit der zuletzt genutzten Sportart und ihrer üblichen Dauer
+  const s = sport || zuletztSportarten(1)[0] || 'kraft';
+  return { neu: true, eigen: true, date: tag, sport: s, t, durMin: ueblicheDauer(s), km: null, note: '', place: '', photos: [] };
 }
 
 /** Blatt zum Bearbeiten einer Einheit. */
@@ -72,8 +75,9 @@ export function SessionEdit({ item, onClose }) {
   // Das Datum lässt sich ändern: eine vergessene Einheit trägt man meist später nach.
   const [datum, setDatum] = useState(item.date);
   const [sport, setSport] = useState(item.sport || item.kind || 'andere');
-  const [von, setVon] = useState(hhmm(item.t));
-  const [dauer, setDauer] = useState(String(Math.round(item.durMin || 0)));
+  const [von, setVon] = useState(rund5(hhmm(item.t)));
+  // Gemessene Dauer bleibt, wie sie ist; Eingaben gehen in 5-Minuten-Schritten
+  const [dauer, setDauer] = useState(String(Math.round(item.durMin || 0) || 45));
   const [km, setKm] = useState(isNum(item.km) ? String(item.km).replace('.', ',') : '');
   const [note, setNote] = useState(item.note || '');
   const [place, setPlace] = useState(item.place || '');
@@ -206,13 +210,13 @@ export function SessionEdit({ item, onClose }) {
         <button class="iconbtn" aria-label="Schließen" onClick=${onClose}><${Icon} name="close" /></button>
       </div>
 
-      <${SportPicker} id="se-sport" value=${sport} onChange=${setSport} top=${[item.sport || item.kind, 'kraft', 'laufen'].filter((x, i, a) => x && a.indexOf(x) === i)} />
+      <${SportPicker} id="se-sport" value=${sport} onChange=${setSport} top=${item.neu ? [] : [item.sport || item.kind].filter(Boolean)} />
 
       <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
         ${item.neu || item.eigen ? html`<label class="field-label">Tag
           <input class="field" type="date" value=${datum} max=${J.journalToday()} onInput=${(e) => setDatum(e.currentTarget.value)} /></label>` : null}
-        <label class="field-label">Beginn <input class="field" type="time" value=${von} onInput=${(e) => setVon(e.currentTarget.value)} /></label>
-        <label class="field-label">Dauer (min) <input class="field" type="text" inputmode="numeric" value=${dauer} onInput=${(e) => setDauer(e.currentTarget.value)} style="width:5em" /></label>
+        <div class="field-label">Beginn <${ZeitFeld} value=${von} onChange=${setVon} label="Beginn" /></div>
+        <div class="field-label">Dauer <${Stepper} value=${Number(dauer) || null} min=${5} max=${600} step=${5} unit="min" onChange=${(v) => setDauer(String(v ?? 5))} /></div>
         <label class="field-label">Strecke (km) <input class="field" type="text" inputmode="decimal" placeholder="–" value=${km} onInput=${(e) => setKm(e.currentTarget.value)} style="width:6em" /></label>
       </div>
 

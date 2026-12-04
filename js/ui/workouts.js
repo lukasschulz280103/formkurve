@@ -11,6 +11,7 @@ import { learnNegative, sessionSuggestions, learn, stepsBetween } from '../model
 import * as J from '../journal/journal.js';
 import { sessionsOfDay, mergeSessions, setPatch } from '../journal/sessions.js';
 import { Icon } from './icons.js';
+import { Stepper, ZeitFeld, rund5 } from './components.js';
 import { SessionEdit, Photo, blankSession } from './sessionEdit.js';
 
 const MIN = 60000;
@@ -33,13 +34,46 @@ const toMinutes = (s) => {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 };
 
-/** Auswahl der Sportart, nach Gruppen sortiert. Die Vorschläge stehen oben als Knöpfe. */
+// Zuletzt genutzte Sportarten, neueste zuerst; zwischengespeichert je Datenstand
+let zuletztCache = { key: null, liste: [] };
+
+/** Die zuletzt genutzten Sportarten (gemessen und eingetragen), jede einmal, neueste zuerst. */
+export function zuletztSportarten(n = 5) {
+  if (!state.repo) return [];
+  const key = `${state.version}|${state.journalVersion}|${state.repo.journal?.size || 0}`;
+  if (zuletztCache.key !== key) {
+    const seen = new Set();
+    for (const w of allWorkouts(state.results, state.repo, state.today)) {
+      if (w.stress) continue;
+      const id = w.sport || w.kind;
+      if (id && !seen.has(id)) seen.add(id);
+      if (seen.size >= 12) break;
+    }
+    zuletztCache = { key, liste: [...seen] };
+  }
+  return zuletztCache.liste.slice(0, n);
+}
+
+/** Übliche Dauer einer Sportart: Median der letzten zehn Einheiten, auf 5 Minuten gerundet. */
+export function ueblicheDauer(sportId, fallback = 45) {
+  const d = allWorkouts(state.results, state.repo, state.today)
+    .filter((w) => (w.sport || w.kind) === sportId && isNum(w.durMin) && w.durMin >= 5).slice(0, 10).map((w) => w.durMin).sort((a, b) => a - b);
+  if (!d.length) return fallback;
+  return Math.max(5, Math.round(d[Math.floor(d.length / 2)] / 5) * 5);
+}
+
+/**
+ * Auswahl der Sportart, nach Gruppen sortiert. Oben als Knöpfe: erst die Vorschläge des
+ * Aufrufers (z. B. was die Erkennung vermutet), dann die zuletzt genutzten Sportarten.
+ */
 export function SportPicker({ value, onChange, top = [], id = 'sport' }) {
   const privat = state.repo.settings.survey?.askPrivate !== false;
   const liste = SPORTS.filter((s) => privat || !s.private);
+  const zuletzt = zuletztSportarten(6);
+  const chips = [...new Set([...top.slice(0, 2), ...zuletzt, ...top])].filter((x) => x && (privat || !SPORT[x]?.private)).slice(0, 6);
   return html`<div class="stack-s">
-    ${top.length ? html`<div class="chips">
-      ${top.map((t) => html`<button type="button" key=${t} class="chip small" aria-pressed=${value === t ? 'true' : 'false'}
+    ${chips.length ? html`<div class="chips" aria-label=${zuletzt.length ? 'Vorschläge und zuletzt genutzt' : 'Vorschläge'}>
+      ${chips.map((t) => html`<button type="button" key=${t} class="chip small" aria-pressed=${value === t ? 'true' : 'false'}
         onClick=${() => onChange(t)}>${sportLabel(t)}</button>`)}
     </div>` : null}
     <label for=${id} class="small muted">Sportart</label>
@@ -85,8 +119,8 @@ async function dismissSession(sess) {
 /** Ein erkannter Abschnitt mit Vorschlag, Art und Zeitraum zum Ändern. */
 function Candidate({ sess }) {
   const [sport, setSport] = useState(sess.guess);
-  const [von, setVon] = useState(hhmm(sess.from));
-  const [bis, setBis] = useState(hhmm(sess.to));
+  const [von, setVon] = useState(rund5(hhmm(sess.from)));
+  const [bis, setBis] = useState(rund5(hhmm(sess.to)));
   const [busy, setBusy] = useState(false);
   const a = toMinutes(von);
   const b = toMinutes(bis);
@@ -115,8 +149,8 @@ function Candidate({ sess }) {
     ${sess.wohlKeinSport ? html`<p class="small muted" style="margin:-4px 0 8px">Sieht aus wie Abschnitte, die du schon als „kein Sport“ abgelehnt hast. Noch einmal abgelehnt, und die App fragt bei solchen Mustern nicht mehr.</p>` : null}
     <${SportPicker} id=${`cand-${sess.key}`} value=${sport} onChange=${setSport} top=${sess.ranked.map((r) => r.id)} />
     <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap;align-items:flex-end">
-      <label class="field-label">Von <input class="field" type="time" value=${von} onInput=${(e) => setVon(e.currentTarget.value)} /></label>
-      <label class="field-label">Bis <input class="field" type="time" value=${bis} onInput=${(e) => setBis(e.currentTarget.value)} /></label>
+      <div class="field-label">Von <${ZeitFeld} value=${von} onChange=${setVon} label="Von" /></div>
+      <div class="field-label">Bis <${ZeitFeld} value=${bis} onChange=${setBis} label="Bis" /></div>
       <span class="muted small tnum">${num(dauer)} min</span>
     </div>
     <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
@@ -354,6 +388,8 @@ function WorkoutFeed({ list, onOpen, kopf, Card }) {
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState('alle');
   const [zeigeStats, setZeigeStats] = useState(false);
+  // Erst zehn Einheiten, dann auf Wunsch mehr – sonst ist der Feed eine endlose Seite
+  const [zeige, setZeige] = useState(10);
   const alle = useMemo(() => allWorkouts(state.results, state.repo, state.today), [state.version, state.journalVersion]);
   const stats = useMemo(() => sportStats(alle), [alle]);
   const gefiltert = filter === 'alle' ? list : alle.filter((w) => (w.sport || w.kind) === filter);
@@ -404,9 +440,9 @@ function WorkoutFeed({ list, onOpen, kopf, Card }) {
 
     ${stats.length > 1 ? html`<div class="filterrow" role="group" aria-label="Nach Sportart filtern">
       <button type="button" class=${`chip${filter === 'alle' ? ' on' : ''}`} aria-pressed=${filter === 'alle' ? 'true' : 'false'}
-        onClick=${() => setFilter('alle')}>Alle</button>
+        onClick=${() => { setFilter('alle'); setZeige(10); }}>Alle</button>
       ${stats.map((s) => html`<button type="button" key=${s.id} class=${`chip${filter === s.id ? ' on' : ''}`}
-        aria-pressed=${filter === s.id ? 'true' : 'false'} onClick=${() => setFilter(s.id)}>${s.label} <span class="tnum muted">${s.n}</span></button>`)}
+        aria-pressed=${filter === s.id ? 'true' : 'false'} onClick=${() => { setFilter(s.id); setZeige(10); }}>${s.label} <span class="tnum muted">${s.n}</span></button>`)}
     </div>` : null}
 
     ${dieser ? html`<section class="sportsum" aria-label=${`Durchschnitt ${dieser.label}`}>
@@ -443,9 +479,10 @@ function WorkoutFeed({ list, onOpen, kopf, Card }) {
       </div>
     </div>` : null}
     <div class="feed">
-      ${gefiltert.map((w) => html`<${FeedItem} key=${w.key} w=${w} onOpen=${onOpen} onEdit=${pickMode ? null : setEdit}
+      ${gefiltert.slice(0, zeige).map((w) => html`<${FeedItem} key=${w.key} w=${w} onOpen=${onOpen} onEdit=${pickMode ? null : setEdit}
         pick=${pickMode ? toggle : null} picked=${picked.some((x) => x.key === w.key)} />`)}
     </div>
+    ${gefiltert.length > zeige ? html`<button type="button" class="btn small ghost" style="margin-top:10px" onClick=${() => setZeige(zeige + 20)}>${Math.min(20, gefiltert.length - zeige)} weitere anzeigen</button>` : null}
     ${!gefiltert.length ? html`<p class="small muted">Noch keine Einheiten. Gemessene kommen aus Apple Health, Zepp oder Strava; eigene trägst du hier mit „Eintragen“ ein – auch für einen vergangenen Tag.</p>` : null}
     <p class="tiny muted" style="margin-top:10px">Gemessenes und selbst Eingetragenes zusammen. Änderungen lassen die Messwerte unberührt und lassen sich zurücknehmen. Bilder bleiben auf diesem Gerät.</p>
     ${edit ? html`<${SessionEdit} item=${edit} onClose=${() => setEdit(null)} />` : null}

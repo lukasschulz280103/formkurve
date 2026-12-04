@@ -2,7 +2,7 @@
 
 Persönliche Tagesform, Recovery, Schlaf und Strain aus den Daten deines Amazfit Helio Strap, dazu ein kurzer Morgen- und Abendcheck, ein Logbuch für Wasser, Koffein, Glück, Sport, Arbeitszeit und Tagebuch und eine Analyse, welche Gewohnheiten und Umweltfaktoren deine Werte bewegen. Eine Web-App: Jedes Konto besteht aus Name und PIN und liegt verschlüsselt auf dem Gerät. Wer will, verbindet es mit einem Online-Konto (E-Mail und Passwort) und nutzt es auf mehreren Geräten gleichzeitig; die Daten werden vorher auf dem Gerät verschlüsselt. Freunde nutzen denselben Link und legen ihr eigenes Konto an.
 
-Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.28.0.
+Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.29.0.
 
 ## Auf GitHub Pages bringen (kostenlos)
 
@@ -59,7 +59,7 @@ Die Build-Ausgabe nennt es beim Namen („geändert gegenüber dem letzten Build
 
 **Eine Datei ersetzen:** im Repository auf `app.js` klicken → Stift (**Edit**) nur zum Ansehen; besser **Add file → Upload files** und die neue `app.js` hineinziehen, **Commit changes**. Gleicher Name heißt ersetzen.
 
-Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.28.0 aktualisiert".
+Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.29.0 aktualisiert".
 
 **Vollständig einspielen** (bei größeren Updates oder wenn etwas nicht stimmt):
 
@@ -184,7 +184,7 @@ Das macht nur die Person, die die App auf GitHub betreibt. Freunde brauchen dana
 
 ## Aufbau der App
 
-Unten stehen vier Reiter: **Heute**, **Logbuch**, **Verlauf** und **Profil**.
+Unten stehen fünf Reiter: **Heute**, **Logbuch**, **Training**, **Verlauf** und **Profil**.
 
 - **Check-in-Knopf:** Er schwebt unten rechts in jedem Reiter und öffnet den Check-in als Blatt über der aktuellen Ansicht. Ist ein Check fällig, steht „Morgencheck“ oder „Abendcheck“ darauf. Ein gelbes Abzeichen zeigt, wie viele Checks im Nachtragefenster noch offen sind (Morgen und Abend je Tag, sobald der Zeitpunkt vorbei ist); ein Tippen öffnet den ältesten davon. Beim Herunterscrollen schrumpft er auf das Symbol. Schließen geht über das X oder die Escape-Taste; angefangene Antworten bleiben bis zum Speichern erhalten, auch nach einem Abstecher ins Logbuch. Zwischen Mitternacht und 4 Uhr gehört der Abendcheck noch zum Vortag, wie im Logbuch.
 - **Profil:** oben das Konto und eine Karte mit den Einsichten, darunter je eine eigene Seite für **Daten importieren**, **Körperdaten**, **Umwelt und Standort**, **Backup und Löschen**, **Einstellungen** und **Über Formkurve**. Jede Unterseite hat oben einen Pfeil zurück zur Übersicht und eine eigene Adresse, etwa `#profil/konto`.
@@ -708,6 +708,27 @@ Ein Tipp auf den Balken eines Werts unter **Letzte Nacht** – oder auf **Phasen
 
 Wie viele Messwerte dabei zusammenkommen, hängt vom Band ab: Puls, Atmung und Sauerstoff liefern pro Nacht Dutzende bis Hunderte Werte, HRV oft nur zwei bis fünf.
 
+## Der Reiter „Training“
+
+Alles rund ums Training an einer Stelle, ein Tipp in der Leiste unten (`js/ui/trainingView.js`):
+
+| Bereich | Was er zeigt |
+| --- | --- |
+| **Diese Woche** | Minuten gegen das WHO-Ziel (150–300 min) als Ring, Säulen je Tag, Einheiten, Kraft-Tage (Ziel 2), Strecke, Vorwoche; ein Satz zur Belastung aus 7 zu 28 Tagen und der Erholung von heute. Mit den Pfeilen in frühere Wochen. |
+| **Training eintragen** | die vier zuletzt genutzten Sportarten als große Knöpfe mit ihrer üblichen Dauer (Median der letzten zehn, auf 5 min gerundet), Beginn jetzt; „Andere Einheit“ für alles andere |
+| **War das Sport?** | die offenen Fragen der Erkennung für heute und gestern |
+| **Trainings** | der Feed mit Filter je Sportart und Durchschnitten, erst zehn Einheiten, weitere auf Wunsch |
+| **Bestwerte** | je Sportart (ab 2 Einheiten) die längste, weiteste und schnellste Einheit (ab 1 km) |
+| **Aus anderen Apps** | Apple Health verbinden oder abgleichen; ein Dateiknopf für alles andere |
+
+**Dateien aus jeder Sport-App** (`importDateien` in `js/ui/state.js`): FIT (Garmin, Coros, Wahoo, Suunto, Zwift), GPX und TCX (Strava, Komoot, Polar Flow, Runtastic, Nike, Garmin Connect; `js/import/track.js`), die `activities.csv` von Strava, ZIPs davon – auch der ganze Strava-Export mit `.gz`-Dateien – und der Apple-Health-Export (`export.zip`, geht an seinen eigenen Leser). Im Strava-Export kommen die Trainings aus der CSV, aus den Einzeldateien nur der Puls, damit nichts doppelt ist.
+
+**Doppelte Einheiten:** Überschneiden sich zwei gemessene Einheiten aus verschiedenen Quellen zu mindestens 80 % der kürzeren, bleibt die mit mehr Angaben (Strecke, Puls, kcal, Sportart); eine bearbeitete gewinnt immer (`ohneDoppelte` in `js/journal/sessions.js`).
+
+**Sportart wählen:** Überall stehen oben die zuletzt genutzten Sportarten als Knöpfe (bei der Erkennung zuerst ihre zwei Vermutungen).
+
+**Uhrzeiten in 5-Minuten-Schritten:** Alle Zeitfelder sind zwei Auswahllisten (Stunde, Minute in 5er-Schritten, `ZeitFeld` in `js/ui/components.js`) – Safari auf dem iPhone ignoriert `step` am normalen Zeitfeld. Dauern gehen in 5-Minuten-Schritten; gemessene Werte bleiben, wie sie sind.
+
 ## Trainings
 
 Die Karte **Letzte Trainings** auf „Heute“ zeigt die letzten zwölf Einheiten – gemessene und selbst eingetragene zusammen, damit ein bestätigter Sport nicht aus dem Blick gerät. Je Zeile Art, Tag, Uhrzeit, Dauer und, wo vorhanden, **Strecke und Tempo** (min/km, beim Radfahren km/h), Ø-Puls und Energie. Oben rechts die Summe der letzten sieben Tage. Ein Tipp öffnet die Zusammenfassung mit Pulszonen; dort steht zu jeder Zone 1–5, was sie ist, wie sie sich anfühlt und in welchem Pulsbereich sie bei dir liegt (Karvonen, aus Ruhepuls und Maximalpuls).
@@ -944,6 +965,9 @@ Diese Testdaten haben zwei Fehler aufgedeckt, die mit erfundenen Daten unsichtba
 | `js/data/healthSync.js` | Abgleich mit Apple Health / Health Connect: Zeitraum, Überlappung, Automatik |
 | `js/context/travel.js` | Zeitzonen- und Ortswechsel erkennen, Jetlag-Faustregel |
 | `js/ui/prompts.js` | Fragen auf „Heute“: Reise, Apple Health, Standort |
+| `js/ui/trainingView.js` | Reiter „Training“ |
+| `js/model/trainingWeek.js` | Wochenbilanz, Belastungshinweis, Bestwerte |
+| `js/import/track.js` | GPX- und TCX-Dateien lesen |
 | `js/platform/*` | Plattformschicht für die native App (Bluetooth, HealthKit) |
 | `js/ui/devicesView.js` | Profil → Geräte: verbinden, live sehen, aufnehmen |
 | `labor/` | Backend und Oberfläche für den PC (eigener Ordner, eigene Tests) |

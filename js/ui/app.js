@@ -6,6 +6,7 @@ import { Progress } from './components.js';
 import { HomeCardPage, TodayView } from './today.js';
 import { MonthView } from './calendarView.js';
 import { TrendsView } from './trends.js';
+import { TrainingView } from './trainingView.js';
 import { CheckSheet, CheckFab } from './checkin.js';
 import { ProfileView } from './profileView.js';
 import { JournalView } from './journalView.js';
@@ -17,6 +18,7 @@ import { Tour } from './tour.js';
 const TABS = [
   { route: 'heute', label: 'Heute', icon: 'sun' },
   { route: 'logbuch', label: 'Logbuch', icon: 'book' },
+  { route: 'training', label: 'Training', icon: 'dumbbell' },
   { route: 'verlauf', label: 'Verlauf', icon: 'trends' },
   { route: 'profil', label: 'Profil', icon: 'user' },
 ];
@@ -27,7 +29,7 @@ function HomeView() {
   return state.homeView === 'month' ? html`<${MonthView} />` : html`<${TodayView} />`;
 }
 
-const VIEWS = { heute: HomeView, logbuch: JournalView, verlauf: TrendsView, profil: ProfileView };
+const VIEWS = { heute: HomeView, logbuch: JournalView, training: TrainingView, verlauf: TrendsView, profil: ProfileView };
 
 function TabBar({ s }) {
   return html`<nav class="tabbar" aria-label="Hauptnavigation"><div class="tabbar-inner">

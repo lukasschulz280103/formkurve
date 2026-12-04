@@ -74,10 +74,34 @@ export function ueberdeckt(eigen, w) {
  * Gelöschte fallen weg, zusammengelegte verschlucken die anderen. Mit `date` fallen auch
  * gemessene Einheiten weg, die eine eigene Einheit aus dem Logbuch überdeckt.
  */
+/**
+ * Dieselbe Einheit aus zwei Quellen (z. B. Strava-Datei und Strava über Apple Health, oder
+ * Garmin-FIT und Garmin Connect) nur einmal zeigen: überschneiden sich zwei gemessene aus
+ * verschiedenen Quellen zu mindestens 80 % der kürzeren, bleibt die mit mehr Angaben.
+ * Eine Einheit, die der Nutzer schon bearbeitet hat, gewinnt immer.
+ */
+export function ohneDoppelte(workouts, patches = {}) {
+  const ende = (w) => (isNum(w.e) && w.e > w.t ? w.e : w.t + (w.durMin || 0) * 60000);
+  const wert = (w) => (patches[wkKey(w)] ? 100 : 0) + (isNum(w.km) && w.km > 0 ? 4 : 0) + (isNum(w.avgHr) ? 2 : 0) + (isNum(w.kcal) ? 1 : 0) + (w.sport && w.sport !== 'andere' ? 2 : 0);
+  const sortiert = [...workouts].sort((a, b) => wert(b) - wert(a) || a.t - b.t);
+  const behalten = [];
+  for (const w of sortiert) {
+    const dopp = behalten.find((k) => {
+      if (k.src === w.src) return false;
+      const ueber = Math.min(ende(k), ende(w)) - Math.max(k.t, w.t);
+      const kuerzer = Math.min(ende(k) - k.t, ende(w) - w.t);
+      return kuerzer > 0 && ueber >= 0.8 * kuerzer;
+    });
+    if (!dopp) behalten.push(w);
+  }
+  return behalten.sort((a, b) => a.t - b.t);
+}
+
 export function applyPatches(workouts, rec, date = null) {
   const patches = patchesOf(rec);
   const eigene = date ? ownSessions(rec, date) : [];
   if (eigene.length) workouts = workouts.filter((w) => !eigene.some((e) => ueberdeckt(e, w)));
+  workouts = ohneDoppelte(workouts, patches);
   if (!Object.keys(patches).length) return workouts.map((w) => ({ ...w, key: wkKey(w) }));
   const versteckt = new Set();
   for (const p of Object.values(patches)) for (const k of p.hides || []) versteckt.add(k);

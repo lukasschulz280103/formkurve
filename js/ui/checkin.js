@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useMemo, useRef } from '../vendor/preact-htm.js';
 import { state, update, saveSurvey, saveSettings, toast, navigate, openJournal, openCheck, closeCheck, takeCheckOpener, openChecks } from './state.js';
 import { DemoBanner } from './today.js';
-import { Segmented, Stepper } from './components.js';
+import { Segmented, Stepper, ZeitFeld } from './components.js';
 import { Icon } from './icons.js';
 import { dayLabel } from './format.js';
 import { addDays } from '../core/time.js';
@@ -154,7 +154,7 @@ function Question({ q, value, prefilled, onChange, tag, boosted }) {
   else if (q.type === 'single' || q.type === 'multi') input = html`<${ChoiceInput} q=${q} value=${value} onChange=${onChange} />`;
   else if (q.type === 'bool') input = html`<${BoolInput} q=${q} value=${value} onChange=${onChange} />`;
   else if (q.type === 'number') input = html`<div class="row"><${Stepper} id=${id} value=${value} min=${q.min} max=${q.max} step=${q.step} unit=${q.unit} prefilled=${prefilled} onChange=${onChange} /></div>`;
-  else if (q.type === 'time') input = html`<input id=${id} class=${`field${prefilled ? ' prefilled-field' : ''}`} type="time" value=${value || ''} onChange=${(e) => onChange(e.currentTarget.value || undefined)} />`;
+  else if (q.type === 'time') input = html`<${ZeitFeld} id=${id} value=${value || ''} leer=${true} prefilled=${prefilled} onChange=${onChange} />`;
   else input = html`<input id=${id} class="field" type="text" value=${value || ''} placeholder=${q.placeholder || ''} onChange=${(e) => onChange(e.currentTarget.value.trim() || undefined)} />`;
   const area = tag && !q.text.toLocaleLowerCase('de-DE').includes(tag.toLocaleLowerCase('de-DE')) ? tag : null;
   const label = prefilled ? (q.prefill === 'workout' ? 'erkannt' : 'wie zuletzt') : boosted ? 'heute vorgeschlagen' : area;

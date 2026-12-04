@@ -70,9 +70,14 @@ export const STEPS = [
     text: 'Wasser, Kaffee, Sport, Arbeitszeit, Gewicht und dein Tagebuch – mit einem Tipp erfasst. Was hier steht, fragt der Abendcheck nicht noch einmal, und es fließt in die Tagesform ein.',
   },
   {
-    id: 'verlauf', route: 'verlauf', ziel: '.tabbar .tab:nth-child(3)',
+    id: 'training', route: 'training', ziel: '.tabbar .tab:nth-child(3)',
+    titel: 'Training',
+    text: 'Deine Woche gegen die WHO-Empfehlung, Eintragen mit einem Tipp (die zuletzt genutzten Sportarten stehen oben), alle Einheiten mit Filter und Bestwerten – und Trainings aus Strava, Garmin, Komoot oder Apple Health.',
+  },
+  {
+    id: 'verlauf', route: 'verlauf', ziel: '.tabbar .tab:nth-child(4)',
     titel: 'Verlauf',
-    text: 'Deine Werte über Wochen und Monate, dazu die Trainings als Feed. Hier siehst du Richtungen statt Tagesschwankungen – und ob eine Umstellung wirklich etwas gebracht hat.',
+    text: 'Deine Werte über Wochen und Monate. Hier siehst du Richtungen statt Tagesschwankungen – und ob eine Umstellung wirklich etwas gebracht hat.',
   },
   {
     id: 'einsichten', route: 'profil', sub: 'einsichten',

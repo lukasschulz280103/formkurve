@@ -1,6 +1,14 @@
 // Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
 // ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
 export const CHANGELOG = [
+  { v: '0.29.0', items: [
+    'Neuer Reiter „Training“ in der Leiste unten: diese Woche gegen die WHO-Empfehlung (Ring, Säulen je Tag, Kraft-Tage, Hinweis zur Belastung), Eintragen mit einem Tipp, offene „War das Sport?“-Fragen, alle Einheiten mit Filter, Bestwerte je Sportart.',
+    'Sportart: die zuletzt genutzten stehen überall oben als Knöpfe; eine neue Einheit ist mit der letzten Sportart und ihrer üblichen Dauer vorbelegt.',
+    'Aus anderen Apps: ein Knopf für Dateien aus jeder Sport-App – FIT, GPX, TCX, der ganze Strava-Export als ZIP, Garmin-Ordner, auch der Apple-Health-Export. Erkennt selbst, was es ist.',
+    'Dieselbe Einheit aus zwei Quellen (z. B. Strava-Datei und Strava über Health) erscheint nur einmal.',
+    'Uhrzeiten werden in der ganzen App nur noch in 5-Minuten-Schritten eingegeben; Dauern ebenso.',
+    'Der Trainings-Feed zeigt erst zehn Einheiten, weitere auf Wunsch.',
+  ] },
   { v: '0.28.0', items: [
     'Apple Health direkt (in der App): einmal verbinden, dann liest Formkurve Schlaf, HRV, Puls, Ruhepuls, Atmung, Sauerstoff, Schritte, Energie, Gewicht und Trainings selbst – von allen Geräten, die in Health schreiben (Apple Watch, Garmin, Zepp, Oura, Withings, Polar …). Beim Öffnen automatisch, höchstens alle 15 Minuten.',
     'Frage nach dem Standort auf „Heute“: damit holt Formkurve Wetter, Luftqualität und Pollen.',
