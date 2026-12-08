@@ -1406,20 +1406,40 @@ dl.textlist dd { margin: 2px 0 0; color: var(--ink-2); font-size: 14px; }
 .add-head[aria-expanded="true"]::after { transform: rotate(90deg); }
 .add-body { padding: 0 0 12px; }
 
-/* Uhrzeit in 5-Minuten-Schritten: Stunde : Minute */
-.zeitfeld { display: inline-flex; align-items: center; gap: 4px; }
-.zeitfeld select.field { width: auto; min-width: 4.2em; padding-right: 22px; text-align: center; font-variant-numeric: tabular-nums; }
-.zeitfeld > span { font-weight: 600; }
+/* Uhrzeit in 5-Minuten-Schritten: Knopf, darunter ein Blatt mit zwei Rädern wie in der Uhr-App */
+.zeitfeld { display: inline-flex; }
+.zeit-btn { width: auto; min-width: 5.4em; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; cursor: pointer; }
+.zeit-btn.leer { color: var(--muted); font-weight: 400; }
+.zeitrad-bg { z-index: 70; }
+.zeitrad { gap: 10px; }
+.zeitrad-raeder { position: relative; display: flex; justify-content: center; align-items: center; gap: 6px; height: 180px; }
+.zeitrad-band { position: absolute; left: 18%; right: 18%; top: 72px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 8%, transparent); pointer-events: none; }
+.zeitrad-dp { font-size: 22px; font-weight: 700; z-index: 1; }
+.rad { position: relative; z-index: 1; width: 72px; height: 180px; overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none; overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); outline: none; }
+.rad::-webkit-scrollbar { display: none; }
+.rad-rand { height: 72px; }
+.rad-zeile { height: 36px; line-height: 36px; text-align: center; font-size: 22px; scroll-snap-align: center; cursor: pointer; user-select: none; }
+.rad-zeile[aria-selected="true"] { font-weight: 650; }
+.rad:focus-visible { box-shadow: 0 0 0 2px var(--accent); border-radius: 10px; }
 
 /* Reiter „Training“ */
 .tw-top { display: flex; align-items: center; gap: 14px; }
 .tw-ring-num { font-size: 17px; font-weight: 700; fill: var(--ink); font-variant-numeric: tabular-nums; }
 .tw-ring-unit { font-size: 9px; fill: var(--muted); }
-.tw-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; }
-.tw-day { display: grid; justify-items: center; gap: 2px; }
+.tw-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; touch-action: pan-y; }
+.tw-bars.von-rechts { animation: wisch-r 0.22s ease-out; }
+.tw-bars.von-links { animation: wisch-l 0.22s ease-out; }
+/* Feste Zeilen: Zahl oben, Säule, Wochentag – nichts verschiebt sich, wenn eine Zahl fehlt */
+.tw-day { display: grid; grid-template-rows: 16px 64px 16px; justify-items: center; align-items: end; gap: 3px; padding: 4px 0; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tw-day:disabled { cursor: default; opacity: 0.5; }
+.tw-day:not(:disabled):active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.tw-min { line-height: 16px; }
+.tw-tag { line-height: 16px; color: var(--muted); }
+.tw-day.heute .tw-tag { color: var(--ink); font-weight: 650; }
 .tw-col { width: 100%; max-width: 30px; height: 64px; display: flex; align-items: flex-end; background: color-mix(in srgb, var(--ink) 5%, transparent); border-radius: 6px; overflow: hidden; }
-.tw-fill { width: 100%; background: var(--accent); opacity: 0.75; border-radius: 6px 6px 0 0; }
-.tw-fill.heute { opacity: 1; }
+.tw-fill { display: block; width: 100%; background: var(--accent); opacity: 0.75; border-radius: 6px 6px 0 0; }
+.tw-day.heute .tw-fill { opacity: 1; }
 .schnell { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .schnell-btn { display: grid; gap: 2px; text-align: left; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .schnell-btn:active { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
@@ -1436,3 +1456,13 @@ p.c-muted { color: var(--muted); }
 .tw-top .kpis > div, .best .kpis > div { display: grid; gap: 1px; }
 .tw-top .kpis .k, .best .kpis .k { font-size: 12px; color: var(--muted); }
 .best .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+
+/* „War das Sport?“: Tag und Zeit groß, Puls rund um den Abschnitt */
+.cand { display: grid; gap: 10px; }
+.cand-kopf { display: grid; gap: 1px; }
+.cand-zeit { font-size: 20px; }
+.cand-zeit .muted { font-size: 15px; font-weight: 500; }
+.cand-kurve svg { width: 100%; height: 64px; display: block; }
+.cand-achse { display: flex; justify-content: space-between; margin-top: 2px; }
+.cand-fakten { display: flex; flex-wrap: wrap; gap: 6px; }
+.cand-fakten span { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); }

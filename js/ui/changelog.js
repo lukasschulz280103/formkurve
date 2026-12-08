@@ -1,6 +1,11 @@
 // Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
 // ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
 export const CHANGELOG = [
+  { v: '0.30.0', items: [
+    '„War das Sport?“ neu: Tag und Uhrzeit groß oben, darunter der Puls rund um den Abschnitt mit dem Abschnitt hervorgehoben, Kennzahlen als kleine Marken; Zeit anpassen nur bei Bedarf.',
+    'Uhrzeiten wieder mit Rädern wie in der Uhr-App des iPhones – Stunde und Minute drehen, Minuten in 5er-Schritten.',
+    'Training → Diese Woche: Säulen stehen jetzt fest auf einer Linie, die Minuten darüber. Waagrecht wischen wechselt die Woche; ein Tipp auf einen Tag öffnet ihn mit seinen Einheiten, offenen Fragen der Erkennung und „Training eintragen“ für genau diesen Tag.',
+  ] },
   { v: '0.29.1', items: [
     'Behoben: Ein Tipp auf „Details“ bei einem Zusammenhang unter Einsichten ließ die ganze App einfrieren (p- und q-Werte mit drei Nachkommastellen brachten die Zahlenformatierung zum Absturz).',
     'Stürzt künftig eine einzelne Ansicht ab, zeigt sie einen Hinweis mit „Noch einmal versuchen“ – die übrige App bleibt bedienbar.',

@@ -117,10 +117,45 @@ async function dismissSession(sess) {
 }
 
 /** Ein erkannter Abschnitt mit Vorschlag, Art und Zeitraum zum Ändern. */
-function Candidate({ sess }) {
+/** „Heute“, „Gestern“ oder „Mo., 7. Dez.“ */
+export function tagName(date) {
+  if (date === state.today) return 'Heute';
+  if (date === addDays(state.today, -1)) return 'Gestern';
+  return new Date(`${date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+/** Der Puls rund um einen erkannten Abschnitt, der Abschnitt farbig hinterlegt. */
+function AbschnittKurve({ sess }) {
+  const rand = 20 * MIN;
+  const von = sess.from - rand;
+  const bis = sess.to + rand;
+  const w = state.repo?.index?.window?.('hr', von, bis);
+  const pts = w?.t?.length ? Array.from(w.t, (t, i) => ({ t, v: w.v[i] })).filter((p) => isNum(p.v)) : [];
+  if (pts.length < 3) return null;
+  const W = 300;
+  const H = 64;
+  const lo = Math.min(...pts.map((p) => p.v)) - 5;
+  const hi = Math.max(...pts.map((p) => p.v)) + 5;
+  const x = (t) => ((t - von) / (bis - von)) * W;
+  const y = (v) => H - ((v - lo) / (hi - lo)) * H;
+  let d = '';
+  pts.forEach((p, i) => {
+    d += `${i && p.t - pts[i - 1].t < 10 * MIN ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`;
+  });
+  return html`<div class="cand-kurve">
+    <svg viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label=${`Puls von ${clock(von)} bis ${clock(bis)}, der Abschnitt hervorgehoben`}>
+      <rect x=${x(sess.from)} y="0" width=${Math.max(2, x(sess.to) - x(sess.from))} height=${H} fill="var(--accent)" fill-opacity="0.12" rx="4" />
+      <path d=${d} fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" />
+    </svg>
+    <div class="cand-achse tiny muted tnum"><span>${clock(von)}</span><span>Puls ${num(lo + 5)}–${num(hi - 5)} bpm</span><span>${clock(bis)}</span></div>
+  </div>`;
+}
+
+function Candidate({ sess, date }) {
   const [sport, setSport] = useState(sess.guess);
   const [von, setVon] = useState(rund5(hhmm(sess.from)));
   const [bis, setBis] = useState(rund5(hhmm(sess.to)));
+  const [zeitOffen, setZeitOffen] = useState(false);
   const [busy, setBusy] = useState(false);
   const a = toMinutes(von);
   const b = toMinutes(bis);
@@ -137,26 +172,30 @@ function Candidate({ sess }) {
       setBusy(false);
     }
   };
+  const fakten = [
+    `Ø ${num(sess.avgHr)} bpm`,
+    `max ${num(sess.maxHr)}`,
+    isNum(sess.steps) ? `${num(sess.spm, 0)} Schritte/min` : 'keine Schritte',
+    sess.energy ? `${num(sess.energy)} kcal` : null,
+  ].filter(Boolean);
   return html`<div class="cand">
-    <div class="row between">
-      <b>${clock(sess.from)}–${clock(sess.to)}</b>
-      <span class="muted small tnum">${num(sess.durMin)} min · Ø ${num(sess.avgHr)} bpm · max ${num(sess.maxHr)}</span>
+    <div class="cand-kopf">
+      <span class="tiny muted">${tagName(date)}</span>
+      <b class="cand-zeit tnum">${von}–${bis} <span class="muted">· ${num(dauer)} min</span></b>
     </div>
-    <p class="small ink2" style="margin:2px 0 8px">
-      ${isNum(sess.steps) ? `${num(sess.steps)} Schritte (${num(sess.spm, 0)} je Minute)` : 'Keine Schritte gezählt'}${sess.energy ? ` · ${num(sess.energy)} kcal` : ''}.
-      Puls lag über ${num(sess.floor)} bpm.
-    </p>
-    ${sess.wohlKeinSport ? html`<p class="small muted" style="margin:-4px 0 8px">Sieht aus wie Abschnitte, die du schon als „kein Sport“ abgelehnt hast. Noch einmal abgelehnt, und die App fragt bei solchen Mustern nicht mehr.</p>` : null}
+    <${AbschnittKurve} sess=${sess} />
+    <div class="cand-fakten tnum">${fakten.map((f, i) => html`<span key=${i}>${f}</span>`)}</div>
+    ${sess.wohlKeinSport ? html`<p class="small muted" style="margin:0">Sieht aus wie Abschnitte, die du schon als „kein Sport“ abgelehnt hast. Noch einmal abgelehnt, und die App fragt bei solchen Mustern nicht mehr.</p>` : null}
+    <div class="small"><b>Was war das?</b></div>
     <${SportPicker} id=${`cand-${sess.key}`} value=${sport} onChange=${setSport} top=${sess.ranked.map((r) => r.id)} />
-    <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap;align-items:flex-end">
-      <div class="field-label">Von <${ZeitFeld} value=${von} onChange=${setVon} label="Von" /></div>
-      <div class="field-label">Bis <${ZeitFeld} value=${bis} onChange=${setBis} label="Bis" /></div>
-      <span class="muted small tnum">${num(dauer)} min</span>
-    </div>
-    <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
-      <button type="button" class="btn primary" disabled=${busy} onClick=${ok}>Eintragen</button>
+    ${zeitOffen ? html`<div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-end">
+      <div class="field-label">Von <${ZeitFeld} value=${von} onChange=${setVon} label="Beginn" /></div>
+      <div class="field-label">Bis <${ZeitFeld} value=${bis} onChange=${setBis} label="Ende" /></div>
+    </div>` : html`<button type="button" class="linkbtn" style="justify-self:start" onClick=${() => setZeitOffen(true)}>Zeit anpassen</button>`}
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn primary" disabled=${busy} onClick=${ok}>Als ${sportLabel(sport)} eintragen</button>
       <button type="button" class="btn ghost" disabled=${busy} onClick=${() => dismissSession(sess)}>Kein Sport</button>
-    </section>
+    </div>
   </div>`;
 }
 
@@ -202,10 +241,10 @@ export function DetectCard({ date }) {
     }
   }, [date, state.version, d?.workouts?.length, pool]);
   if (!liste.length) return null;
-  return html`<section class="card" aria-labelledby="h-detect">
-    <div class="card-head"><h2 id="h-detect">War das Sport?</h2><span class="tiny muted">${liste.length} erkannt</span></div>
-    <p class="small ink2" style="margin-bottom:10px">Dein Puls lag über längere Zeit erhöht, ohne dass ein Training eingetragen ist. Sag, was es war – die Erkennung wird davon besser.</p>
-    <div class="stack">${liste.map((x) => html`<${Candidate} key=${x.key} sess=${x} />`)}</div>
+  return html`<section class="card" aria-labelledby=${`h-detect-${date}`}>
+    <div class="card-head"><h2 id=${`h-detect-${date}`}>War das Sport? <span class="muted" style="font-weight:500">· ${tagName(date)}</span></h2><span class="tiny muted">${liste.length} erkannt</span></div>
+    <p class="small ink2" style="margin-bottom:10px">Dein Puls lag hier länger erhöht, ohne dass ein Training eingetragen ist. Sag, was es war – die Erkennung lernt davon.</p>
+    <div class="stack">${liste.map((x) => html`<${Candidate} key=${x.key} sess=${x} date=${date} />`)}</div>
     ${liste[0]?.stillCount ? html`<p class="tiny muted" style="margin-top:8px">${liste[0].stillCount} weitere${liste[0].stillCount === 1 ? 'n' : ''} Abschnitt${liste[0].stillCount === 1 ? '' : 'e'} hat die App nicht gefragt: ${liste[0].stillCount === 1 ? 'er sieht' : 'sie sehen'} aus wie Alltag, den du schon abgelehnt hast.</p>` : null}
   </section>`;
 }

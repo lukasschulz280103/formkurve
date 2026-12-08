@@ -1,5 +1,5 @@
 // Wiederverwendbare Bausteine: Tagesform-Skala, Ringe, Status, Beitragsbalken, Schalter, Stepper.
-import { html } from '../vendor/preact-htm.js';
+import { html, useState, useEffect, useRef } from '../vendor/preact-htm.js';
 import { Icon } from './icons.js';
 import { num } from './format.js';
 
@@ -179,28 +179,98 @@ export function rund5(hhmm) {
 
 const STUNDEN = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const MINUTEN = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
+const ZEILE = 36; // Höhe einer Zeile im Rad, px
 
 /**
- * Uhrzeit wählen, nur in 5-Minuten-Schritten. Zwei Auswahllisten statt <input type="time">:
- * Safari auf dem iPhone ignoriert `step` am Zeitfeld und ließe jede Minute zu.
- * `leer` erlaubt „keine Angabe“ (optionale Fragen).
+ * Ein Rad wie in der Uhr-App des iPhones: senkrecht drehen, der mittlere Wert gilt.
+ * Rastet auf jede Zeile ein (scroll-snap); Pfeiltasten gehen auch.
+ */
+function Rad({ werte, wert, onWahl, label }) {
+  const ref = useRef(null);
+  const [pos, setPos] = useState(Math.max(0, werte.indexOf(wert)));
+  const timer = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el) el.scrollTop = Math.max(0, werte.indexOf(wert)) * ZEILE;
+  }, []);
+  const gescrollt = (e) => {
+    const i = Math.max(0, Math.min(werte.length - 1, Math.round(e.currentTarget.scrollTop / ZEILE)));
+    setPos(e.currentTarget.scrollTop / ZEILE);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => onWahl(werte[i]), 90);
+  };
+  const gehe = (i) => {
+    const k = Math.max(0, Math.min(werte.length - 1, i));
+    ref.current?.scrollTo({ top: k * ZEILE, behavior: 'smooth' });
+    onWahl(werte[k]);
+  };
+  return html`<div class="rad" ref=${ref} role="listbox" tabIndex="0" aria-label=${label} aria-activedescendant=${`rad-${label}-${wert}`}
+    onScroll=${gescrollt}
+    onKeyDown=${(e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); gehe(werte.indexOf(wert) + 1); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); gehe(werte.indexOf(wert) - 1); }
+    }}>
+    <div class="rad-rand" aria-hidden="true"></div>
+    ${werte.map((w, i) => {
+      // Wie eine Trommel: nach außen kleiner, blasser und gekippt
+      const d = Math.min(3, Math.abs(i - pos));
+      return html`<div key=${w} id=${`rad-${label}-${w}`} role="option" aria-selected=${w === wert ? 'true' : 'false'} class="rad-zeile tnum"
+        style=${`opacity:${1 - d * 0.28};transform:perspective(220px) rotateX(${(i - pos) * -18}deg) scale(${1 - d * 0.06})`}
+        onClick=${() => gehe(i)}>${w}</div>`;
+    })}
+    <div class="rad-rand" aria-hidden="true"></div>
+  </div>`;
+}
+
+/** Blatt mit zwei Rädern: Stunde und Minute (in 5er-Schritten). */
+function ZeitRad({ value, onFertig, onLeeren = null, label }) {
+  const start = rund5(value) || (() => {
+    const d = new Date();
+    return rund5(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
+  })();
+  const [h, setH] = useState(start.slice(0, 2));
+  const [m, setM] = useState(start.slice(3, 5));
+  const fertig = () => onFertig(`${h}:${m}`);
+  useEffect(() => {
+    // Escape schließt nur das Rad, nicht auch das Blatt darunter: zuerst abfangen und anhalten
+    const esc = (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      fertig();
+    };
+    window.addEventListener('keydown', esc, true);
+    return () => window.removeEventListener('keydown', esc, true);
+  });
+  return html`<div class="sheet-backdrop zeitrad-bg" onClick=${(e) => { e.stopPropagation(); fertig(); }}>
+    <section class="sheet zeitrad" role="dialog" aria-modal="true" aria-label=${label} onClick=${(e) => e.stopPropagation()}>
+      <div class="row between">
+        ${onLeeren ? html`<button type="button" class="btn small ghost" onClick=${onLeeren}>Keine Angabe</button>` : html`<span></span>`}
+        <b>${label}</b>
+        <button type="button" class="btn small primary" onClick=${fertig}>Fertig</button>
+      </div>
+      <div class="zeitrad-raeder">
+        <div class="zeitrad-band" aria-hidden="true"></div>
+        <${Rad} werte=${STUNDEN} wert=${h} onWahl=${setH} label="Stunde" />
+        <span class="zeitrad-dp" aria-hidden="true">:</span>
+        <${Rad} werte=${MINUTEN} wert=${m} onWahl=${setM} label="Minute" />
+      </div>
+    </section>
+  </div>`;
+}
+
+/**
+ * Uhrzeit wählen, nur in 5-Minuten-Schritten – mit Rädern wie in der Uhr-App des iPhones.
+ * Ein normales <input type="time"> würde auf dem iPhone jede Minute zulassen (`step` wird
+ * dort ignoriert). `leer` erlaubt „keine Angabe“ (optionale Fragen).
  */
 export function ZeitFeld({ id, value, onChange, leer = false, prefilled = false, label = 'Uhrzeit' }) {
+  const [offen, setOffen] = useState(false);
   const v = rund5(value);
-  const [h, m] = v ? v.split(':') : ['', ''];
-  const setze = (nh, nm) => {
-    if (nh === '' && leer) return onChange(undefined);
-    onChange(`${nh || '12'}:${nm || '00'}`);
-  };
-  return html`<span class=${`zeitfeld${prefilled ? ' prefilled-field' : ''}`} role="group" aria-label=${label}>
-    <select id=${id} class="field" value=${h} aria-label="Stunde" onChange=${(e) => setze(e.currentTarget.value, m)}>
-      ${leer || !v ? html`<option value="">–</option>` : null}
-      ${STUNDEN.map((x) => html`<option key=${x} value=${x}>${x}</option>`)}
-    </select>
-    <span aria-hidden="true">:</span>
-    <select class="field" value=${m} aria-label="Minute" disabled=${!h} onChange=${(e) => setze(h, e.currentTarget.value)}>
-      ${!v ? html`<option value="">–</option>` : null}
-      ${MINUTEN.map((x) => html`<option key=${x} value=${x}>${x}</option>`)}
-    </select>
+  return html`<span class="zeitfeld">
+    <button type="button" id=${id} class=${`field zeit-btn tnum${prefilled ? ' prefilled-field' : ''}${v ? '' : ' leer'}`} aria-haspopup="dialog" aria-label=${`${label}: ${v || 'keine Angabe'}`}
+      onClick=${() => setOffen(true)}>${v || '––:––'}</button>
+    ${offen ? html`<${ZeitRad} value=${v} label=${label}
+      onFertig=${(x) => { setOffen(false); if (x !== v) onChange(x); }}
+      onLeeren=${leer ? () => { setOffen(false); onChange(undefined); } : null} />` : null}
   </span>`;
 }

@@ -2,7 +2,7 @@
 
 Persönliche Tagesform, Recovery, Schlaf und Strain aus den Daten deines Amazfit Helio Strap, dazu ein kurzer Morgen- und Abendcheck, ein Logbuch für Wasser, Koffein, Glück, Sport, Arbeitszeit und Tagebuch und eine Analyse, welche Gewohnheiten und Umweltfaktoren deine Werte bewegen. Eine Web-App: Jedes Konto besteht aus Name und PIN und liegt verschlüsselt auf dem Gerät. Wer will, verbindet es mit einem Online-Konto (E-Mail und Passwort) und nutzt es auf mehreren Geräten gleichzeitig; die Daten werden vorher auf dem Gerät verschlüsselt. Freunde nutzen denselben Link und legen ihr eigenes Konto an.
 
-Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.29.1.
+Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.30.0.
 
 ## Auf GitHub Pages bringen (kostenlos)
 
@@ -59,7 +59,7 @@ Die Build-Ausgabe nennt es beim Namen („geändert gegenüber dem letzten Build
 
 **Eine Datei ersetzen:** im Repository auf `app.js` klicken → Stift (**Edit**) nur zum Ansehen; besser **Add file → Upload files** und die neue `app.js` hineinziehen, **Commit changes**. Gleicher Name heißt ersetzen.
 
-Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.29.1 aktualisiert".
+Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.30.0 aktualisiert".
 
 **Vollständig einspielen** (bei größeren Updates oder wenn etwas nicht stimmt):
 
@@ -714,7 +714,7 @@ Alles rund ums Training an einer Stelle, ein Tipp in der Leiste unten (`js/ui/tr
 
 | Bereich | Was er zeigt |
 | --- | --- |
-| **Diese Woche** | Minuten gegen das WHO-Ziel (150–300 min) als Ring, Säulen je Tag, Einheiten, Kraft-Tage (Ziel 2), Strecke, Vorwoche; ein Satz zur Belastung aus 7 zu 28 Tagen und der Erholung von heute. Mit den Pfeilen in frühere Wochen. |
+| **Diese Woche** | Minuten gegen das WHO-Ziel (150–300 min) als Ring, Säulen je Tag (antippen: der Tag mit seinen Einheiten, offenen Fragen und Eintragen für diesen Tag; waagrecht wischen: andere Woche), Einheiten, Kraft-Tage (Ziel 2), Strecke, Vorwoche; ein Satz zur Belastung aus 7 zu 28 Tagen und der Erholung von heute. Mit den Pfeilen in frühere Wochen. |
 | **Training eintragen** | die vier zuletzt genutzten Sportarten als große Knöpfe mit ihrer üblichen Dauer (Median der letzten zehn, auf 5 min gerundet), Beginn jetzt; „Andere Einheit“ für alles andere |
 | **War das Sport?** | die offenen Fragen der Erkennung für heute und gestern |
 | **Trainings** | der Feed mit Filter je Sportart und Durchschnitten, erst zehn Einheiten, weitere auf Wunsch |
@@ -727,7 +727,7 @@ Alles rund ums Training an einer Stelle, ein Tipp in der Leiste unten (`js/ui/tr
 
 **Sportart wählen:** Überall stehen oben die zuletzt genutzten Sportarten als Knöpfe (bei der Erkennung zuerst ihre zwei Vermutungen).
 
-**Uhrzeiten in 5-Minuten-Schritten:** Alle Zeitfelder sind zwei Auswahllisten (Stunde, Minute in 5er-Schritten, `ZeitFeld` in `js/ui/components.js`) – Safari auf dem iPhone ignoriert `step` am normalen Zeitfeld. Dauern gehen in 5-Minuten-Schritten; gemessene Werte bleiben, wie sie sind.
+**Uhrzeiten in 5-Minuten-Schritten:** Jedes Zeitfeld öffnet ein Blatt mit zwei Rädern wie in der Uhr-App des iPhones (Stunde, Minute in 5er-Schritten; `ZeitFeld` in `js/ui/components.js`, mit Scroll-Einrasten und Pfeiltasten) – Safari auf dem iPhone ignoriert `step` am normalen Zeitfeld. Dauern gehen in 5-Minuten-Schritten; gemessene Werte bleiben, wie sie sind.
 
 ## Trainings
 

@@ -3,13 +3,14 @@
 import { html, useState, useMemo, useRef } from '../vendor/preact-htm.js';
 import { state, toast, navigate, importDateien, connectHealth, syncHealth, healthZustand } from './state.js';
 import { Topbar, DemoBanner, Card } from './today.js';
-import { DetectCard, WorkoutsCard, WorkoutSheet, allWorkouts, zuletztSportarten, ueblicheDauer } from './workouts.js';
+import { DetectCard, WorkoutsCard, WorkoutSheet, allWorkouts, zuletztSportarten, ueblicheDauer, tagName } from './workouts.js';
 import { SessionEdit, blankSession } from './sessionEdit.js';
 import { Icon } from './icons.js';
 import { rund5 } from './components.js';
 import { num, hours, ago } from './format.js';
 import { sportLabel } from '../model/sports.js';
 import { addDays } from '../core/time.js';
+import { wischRichtung } from './dayView.js';
 import { WHO, wochenBilanz, belastungsHinweis, bestwerte } from '../model/trainingWeek.js';
 import { platform } from '../platform/index.js';
 import * as J from '../journal/journal.js';
@@ -20,8 +21,16 @@ const jetzt5 = () => {
   return rund5(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
 };
 
-function WochenKarte({ liste }) {
+function WochenKarte({ liste, onTag }) {
   const [versatz, setVersatz] = useState(0);
+  const [rutsch, setRutsch] = useState(0);
+  const start = useRef(null);
+  const blaettern = (r) => {
+    const neu = versatz + r;
+    if (neu > 0) return;
+    setRutsch(r);
+    setVersatz(neu);
+  };
   const w = wochenBilanz(liste, state.today, versatz);
   const vor = wochenBilanz(liste, state.today, versatz - 1);
   const d = state.results?.days?.get(state.today);
@@ -33,8 +42,8 @@ function WochenKarte({ liste }) {
     <div class="card-head" style="margin-bottom:0">
       <h2 id="tw-h">${versatz === 0 ? 'Diese Woche' : versatz === -1 ? 'Letzte Woche' : `Woche ab ${new Date(`${w.montag}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}`}</h2>
       <div class="row" style="gap:4px">
-        <button class="iconbtn" aria-label="Woche davor" onClick=${() => setVersatz(versatz - 1)}><${Icon} name="left" size=${18} /></button>
-        <button class="iconbtn" aria-label="Woche danach" disabled=${versatz >= 0} onClick=${() => setVersatz(versatz + 1)}><${Icon} name="right" size=${18} /></button>
+        <button class="iconbtn" aria-label="Woche davor" onClick=${() => blaettern(-1)}><${Icon} name="left" size=${18} /></button>
+        <button class="iconbtn" aria-label="Woche danach" disabled=${versatz >= 0} onClick=${() => blaettern(1)}><${Icon} name="right" size=${18} /></button>
       </div>
     </div>
     <div class="tw-top">
@@ -52,15 +61,28 @@ function WochenKarte({ liste }) {
         <div><span class="k">Vorwoche</span><b>${num(vor.minuten)} min</b></div>
       </div>
     </div>
-    <div class="tw-bars" role="img" aria-label="Minuten je Tag">
-      ${w.tage.map((t, i) => html`<div class="tw-day" key=${t.date} title=${t.sport.map(sportLabel).join(', ')}>
-        <div class="tw-col"><div class=${`tw-fill${t.date === state.today ? ' heute' : ''}`} style=${`height:${(t.min / max) * 100}%`}></div></div>
-        <span class="tiny tnum">${t.min ? num(t.min) : ''}</span>
-        <span class=${`tiny ${t.date === state.today ? '' : 'muted'}`}>${TAGE[i]}</span>
-      </div>`)}
+    <div class=${`tw-bars${rutsch ? (rutsch > 0 ? ' von-rechts' : ' von-links') : ''}`} key=${w.montag}
+      onPointerDown=${(e) => { start.current = { x: e.clientX, y: e.clientY, t: e.timeStamp }; }}
+      onPointerUp=${(e) => {
+        const s0 = start.current;
+        start.current = null;
+        if (!s0) return;
+        const r = wischRichtung(e.clientX - s0.x, e.clientY - s0.y, e.timeStamp - s0.t);
+        if (r) { e.preventDefault(); blaettern(r); start.current = 'gewischt'; }
+      }}>
+      ${w.tage.map((t, i) => {
+        const zukunft = t.date > state.today;
+        return html`<button type="button" class=${`tw-day${t.date === state.today ? ' heute' : ''}`} key=${t.date} disabled=${zukunft}
+          aria-label=${`${new Date(`${t.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}: ${t.min ? `${num(t.min)} Minuten, ${t.sport.map(sportLabel).join(', ')}` : 'kein Training'}`}
+          onClick=${() => { if (start.current !== 'gewischt') onTag(t.date); start.current = null; }}>
+          <span class="tw-min tiny tnum">${t.min ? num(t.min) : ''}</span>
+          <span class="tw-col"><span class="tw-fill" style=${`height:${(t.min / max) * 100}%`}></span></span>
+          <span class="tw-tag tiny">${TAGE[i]}</span>
+        </button>`;
+      })}
     </div>
     ${hinweis ? html`<p class=${`small c-${hinweis.ton}`} style="margin:0">${hinweis.text}</p>` : null}
-    <p class="tiny muted" style="margin:0">Ziel nach WHO: 150–300 Minuten moderat je Woche, dazu an 2 Tagen Kraft.</p>
+    <p class="tiny muted" style="margin:0">Tag antippen für Einzelheiten und Eintragen; waagrecht wischen wechselt die Woche. Ziel nach WHO: 150–300 Minuten je Woche, dazu an 2 Tagen Kraft.</p>
   </section>`;
 }
 
@@ -148,22 +170,47 @@ function Bestwerte({ liste }) {
   </section>`;
 }
 
+/** Ein Tag der Woche: seine Einheiten, offene Fragen der Erkennung und Eintragen für genau diesen Tag. */
+function TagBlatt({ date, liste, onOpen, onNeu, onClose }) {
+  const ref = useRef(null);
+  const tag = liste.filter((w) => w.date === date).sort((a, b) => a.t - b.t);
+  const summe = tag.filter((w) => !w.stress).reduce((s, w) => s + (w.durMin || 0), 0);
+  return html`<div class="sheet-backdrop" onClick=${onClose}>
+    <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="tag-h" tabIndex="-1" ref=${ref} onClick=${(e) => e.stopPropagation()}>
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="row between" style="align-items:flex-start">
+        <div class="grow"><h2 id="tag-h">${new Date(`${date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
+          <span class="tiny muted">${tag.length ? `${tag.length} ${tag.length === 1 ? 'Einheit' : 'Einheiten'} · ${hours(summe)}` : 'Kein Training eingetragen'}</span></div>
+        <button class="iconbtn" aria-label="Schließen" onClick=${onClose}><${Icon} name="close" /></button>
+      </div>
+      ${tag.length ? html`<div class="wk-list">${tag.map((w) => html`<button type="button" class="wk-item" key=${w.key} onClick=${() => onOpen(w)}>
+        <span class="wk-when"><b>${sportLabel(w.sport || w.kind)}</b>${w.stress ? ' · Stress' : ''}<span class="muted">${new Date(w.t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · ${w.quelle || w.src || 'Messung'}</span></span>
+        <span class="wk-num tnum"><b>${hours(w.durMin)}</b><span class="muted">${[w.km > 0 ? `${num(w.km, 1)} km` : null, w.avgHr ? `Ø ${num(w.avgHr)} bpm` : null].filter(Boolean).join(' · ')}</span></span>
+      </button>`)}</div>` : null}
+      <${DetectCard} date=${date} />
+      <button type="button" class="btn primary" onClick=${() => onNeu(blankSession(date, date === J.journalToday() ? jetzt5() : '18:00'))}><${Icon} name="plus" size=${18} />Training für ${tagName(date)} eintragen</button>
+    </section>
+  </div>`;
+}
+
 export function TrainingView() {
   const [openWk, setOpenWk] = useState(null);
   const [neu, setNeu] = useState(null);
+  const [tag, setTag] = useState(null);
   const liste = useMemo(() => allWorkouts(state.results, state.repo, state.today), [state.version, state.journalVersion]);
   const gestern = addDays(state.today, -1);
   return html`
     <${Topbar} title="Training" sub=${`${liste.length} ${liste.length === 1 ? 'Einheit' : 'Einheiten'} insgesamt`} />
     <main class="view">
       <${DemoBanner} />
-      <${WochenKarte} liste=${liste} />
+      <${WochenKarte} liste=${liste} onTag=${setTag} />
       <${Schnell} onNeu=${setNeu} />
       <${DetectCard} date=${state.today} />
       <${DetectCard} date=${gestern} />
       <${WorkoutsCard} onOpen=${setOpenWk} full=${true} Card=${Card} />
       <${Bestwerte} liste=${liste} />
       ${state.preview ? null : html`<${AndereApps} />`}
+      ${tag && !openWk && !neu ? html`<${TagBlatt} date=${tag} liste=${liste} onOpen=${setOpenWk} onNeu=${setNeu} onClose=${() => setTag(null)} />` : null}
       ${openWk ? html`<${WorkoutSheet} item=${openWk} date=${openWk.date || state.date} onClose=${() => setOpenWk(null)} />` : null}
       ${neu ? html`<${SessionEdit} item=${neu} onClose=${() => setNeu(null)} />` : null}
     </main>`;
