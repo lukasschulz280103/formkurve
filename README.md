@@ -2,7 +2,7 @@
 
 Persönliche Tagesform, Recovery, Schlaf und Strain aus den Daten deines Amazfit Helio Strap, dazu ein kurzer Morgen- und Abendcheck, ein Logbuch für Wasser, Koffein, Glück, Sport, Arbeitszeit und Tagebuch und eine Analyse, welche Gewohnheiten und Umweltfaktoren deine Werte bewegen. Eine Web-App: Jedes Konto besteht aus Name und PIN und liegt verschlüsselt auf dem Gerät. Wer will, verbindet es mit einem Online-Konto (E-Mail und Passwort) und nutzt es auf mehreren Geräten gleichzeitig; die Daten werden vorher auf dem Gerät verschlüsselt. Freunde nutzen denselben Link und legen ihr eigenes Konto an.
 
-Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.29.0.
+Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.29.1.
 
 ## Auf GitHub Pages bringen (kostenlos)
 
@@ -59,7 +59,7 @@ Die Build-Ausgabe nennt es beim Namen („geändert gegenüber dem letzten Build
 
 **Eine Datei ersetzen:** im Repository auf `app.js` klicken → Stift (**Edit**) nur zum Ansehen; besser **Add file → Upload files** und die neue `app.js` hineinziehen, **Commit changes**. Gleicher Name heißt ersetzen.
 
-Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.29.0 aktualisiert".
+Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.29.1 aktualisiert".
 
 **Vollständig einspielen** (bei größeren Updates oder wenn etwas nicht stimmt):
 

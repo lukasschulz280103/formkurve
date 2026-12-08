@@ -67,3 +67,10 @@ test('Uhrzeiten nur in 5-Minuten-Schritten', () => {
   assert.equal(rund5('9:05'), '09:05');
   assert.equal(rund5(''), '');
 });
+
+import { num } from '../js/ui/format.js';
+test('Zahlen mit drei Nachkommastellen (p- und q-Werte der Einsichten)', () => {
+  assert.equal(num(0.0123, 3), '0,012');
+  assert.equal(num(1234.5, 0), '1.235');
+  assert.equal(num(1, 9), '1,000000', 'mehr als 6 Stellen wird gedeckelt statt zu werfen');
+});

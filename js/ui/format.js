@@ -2,17 +2,23 @@
 import { keyToLocalDate, todayKey, addDays } from '../core/time.js';
 
 const nf = (d) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
-const NF = [nf(0), nf(1), nf(2)];
+// Formatierer je Nachkommastellen; jede Stellenzahl 0–6 geht (früher nur 0–2: num(p, 3) warf
+// einen Fehler mitten im Zeichnen und hielt die Einsichten-Seite an)
+const NF = [];
+const fmtFor = (d) => {
+  const k = Math.max(0, Math.min(6, Math.round(Number(d) || 0)));
+  return NF[k] || (NF[k] = nf(k));
+};
 
 export function num(x, d = 0) {
   if (x == null || !Number.isFinite(x)) return '–';
-  return NF[d].format(x);
+  return fmtFor(d).format(x);
 }
 
 export function signed(x, d = 0) {
   if (x == null || !Number.isFinite(x)) return '–';
-  const s = NF[d].format(Math.abs(x));
-  if (Math.abs(x) < 0.5 * 10 ** -d) return `±${NF[d].format(0)}`;
+  const s = fmtFor(d).format(Math.abs(x));
+  if (Math.abs(x) < 0.5 * 10 ** -d) return `±${fmtFor(d).format(0)}`;
   return `${x > 0 ? '+' : '−'}${s}`;
 }
 

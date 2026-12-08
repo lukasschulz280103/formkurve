@@ -1,5 +1,5 @@
 // Wurzelkomponente: Ansichten, Tab-Leiste, schwebender Check-in, Meldungen.
-import { html } from '../vendor/preact-htm.js';
+import { html, Component } from '../vendor/preact-htm.js';
 import { state, useAppState, navigate, update } from './state.js';
 import { Icon } from './icons.js';
 import { Progress } from './components.js';
@@ -55,6 +55,38 @@ function Overlays({ s }) {
     </div></div>` : null}`;
 }
 
+/**
+ * Fängt Fehler beim Zeichnen einer Ansicht ab. Ohne das bleibt nach einem einzigen Fehler die
+ * ganze App stehen – kein Knopf reagiert mehr. So bleibt die Leiste unten bedienbar.
+ */
+export class Fehlergrenze extends Component {
+  constructor() {
+    super();
+    this.state = { fehler: null };
+  }
+
+  static getDerivedStateFromError(fehler) {
+    return { fehler };
+  }
+
+  componentDidCatch(fehler) {
+    console.error('Ansicht abgestürzt:', fehler);
+  }
+
+  render({ children }, { fehler }) {
+    if (!fehler) return children;
+    return html`<main class="view"><section class="card stack" role="alert">
+      <h2>Hier ist etwas schiefgegangen</h2>
+      <p class="small ink2">Diese Ansicht ließ sich nicht anzeigen. Deine Daten sind davon nicht betroffen; die anderen Reiter funktionieren weiter.</p>
+      <p class="tiny muted" style="word-break:break-word">${String(fehler?.message || fehler)}</p>
+      <div class="row wrap">
+        <button class="btn small" onClick=${() => this.setState({ fehler: null })}>Noch einmal versuchen</button>
+        <button class="btn small ghost" onClick=${() => navigate('heute')}>Zu „Heute“</button>
+      </div>
+    </section></main>`;
+  }
+}
+
 export function App() {
   const s = useAppState();
   if (!s.ready) return html`<div class="loading">Formkurve lädt …</div>`;
@@ -63,7 +95,7 @@ export function App() {
   const View = VIEWS[s.route] || TodayView;
   return html`<div class="app">
     <div inert=${s.checkOpen} aria-hidden=${s.checkOpen ? 'true' : null}>
-      <${View} key=${`${s.route}/${s.sub || ''}`} />
+      <${Fehlergrenze} key=${`${s.route}/${s.sub || ''}`}><${View} /><//>
       <${TabBar} s=${s} />
       <${CheckFab} />
     </div>

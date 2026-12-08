@@ -1,6 +1,10 @@
 // Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
 // ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
 export const CHANGELOG = [
+  { v: '0.29.1', items: [
+    'Behoben: Ein Tipp auf „Details“ bei einem Zusammenhang unter Einsichten ließ die ganze App einfrieren (p- und q-Werte mit drei Nachkommastellen brachten die Zahlenformatierung zum Absturz).',
+    'Stürzt künftig eine einzelne Ansicht ab, zeigt sie einen Hinweis mit „Noch einmal versuchen“ – die übrige App bleibt bedienbar.',
+  ] },
   { v: '0.29.0', items: [
     'Neuer Reiter „Training“ in der Leiste unten: diese Woche gegen die WHO-Empfehlung (Ring, Säulen je Tag, Kraft-Tage, Hinweis zur Belastung), Eintragen mit einem Tipp, offene „War das Sport?“-Fragen, alle Einheiten mit Filter, Bestwerte je Sportart.',
     'Sportart: die zuletzt genutzten stehen überall oben als Knöpfe; eine neue Einheit ist mit der letzten Sportart und ihrer üblichen Dauer vorbelegt.',
