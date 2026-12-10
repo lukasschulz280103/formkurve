@@ -110,8 +110,27 @@ export const EXPOSURES = [
   } },
   { id: 'travel', group: 'Ereignisse', label: 'Reise', unit: 'Anteil', digits: 2, dir: 'hoch', get: (d, j, a) => (Array.isArray(a?.A12) ? (a.A12.includes('reise') ? 1 : 0) : null) },
   { id: 'party', group: 'Ereignisse', label: 'Feier oder Party', unit: 'Anteil', digits: 2, dir: 'hoch', get: (d, j, a) => (Array.isArray(a?.A12) ? (a.A12.includes('party') ? 1 : 0) : null) },
-  { id: 'cold', group: 'Umwelt', label: 'Nachttemperatur draußen', unit: '°C', digits: 1, dir: 'niedrig', get: (d) => zahl(d.context?.tMin) },
+  // Nur gemessene Körpertemperatur (Fieberthermometer, Apple Health). Außentemperatur und
+  // Hauttemperatur im Schlaf hängen an Bettdecke und Zimmer und sagen über einen Infekt nichts.
+  { id: 'btemp', group: 'Körper', label: 'Körpertemperatur (gemessen)', unit: '°C', digits: 1, dir: 'hoch', get: (d) => zahl(d.btemp) },
 ];
+
+/** Ab hier gilt Körpertemperatur als erhöht bzw. als Fieber (NHS: ab 38 °C). */
+export const TEMP_ERHOEHT = 37.5;
+export const TEMP_FIEBER = 38;
+
+/**
+ * Höchste gemessene Körpertemperatur der Tage [von, bis] – null, wenn nicht gemessen.
+ * Fließt nur ein, wenn es sie gibt; ohne Messung bleibt Temperatur ganz aus der Rechnung.
+ */
+export function koerperTemp(results, von, bis) {
+  let max = null;
+  for (let d = von; d <= bis; d = addDays(d, 1)) {
+    const v = results.days.get(d)?.btemp;
+    if (isNum(v) && (max === null || v > max)) max = v;
+  }
+  return max;
+}
 
 export const EXPOSURE = Object.fromEntries(EXPOSURES.map((e) => [e.id, e]));
 
@@ -308,6 +327,19 @@ export function illnessRisk({ results, survey, journal, analysis = null, today =
       if (!drüber) continue;
       parts.push({ id: pr.id, label: e.label, punkte: pr.punkte, text: `${pr.text} (${fmt(v, e)} im Schnitt der letzten ${prodromDays} Tage)` });
     }
+  }
+  // Gemessene Körpertemperatur zählt unabhängig von der Grundlage – aber nur, wenn gemessen.
+  const temp = koerperTemp(results, von, bis);
+  if (isNum(temp) && temp >= TEMP_ERHOEHT && !parts.some((x) => x.id === 'btemp')) {
+    const fieber = temp >= TEMP_FIEBER;
+    parts.push({
+      id: 'btemp',
+      label: EXPOSURE.btemp.label,
+      punkte: fieber ? 50 : 25,
+      text: fieber
+        ? `Gemessene Körpertemperatur ${fmt(temp, EXPOSURE.btemp)} – das ist Fieber.`
+        : `Gemessene Körpertemperatur leicht erhöht (${fmt(temp, EXPOSURE.btemp)}).`,
+    });
   }
   const score = Math.min(100, parts.reduce((s, x) => s + x.punkte, 0));
   const niveau = NIVEAU.find((n) => score >= n.ab);

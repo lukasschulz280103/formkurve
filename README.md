@@ -2,7 +2,7 @@
 
 Persönliche Tagesform, Recovery, Schlaf und Strain aus den Daten deines Amazfit Helio Strap, dazu ein kurzer Morgen- und Abendcheck, ein Logbuch für Wasser, Koffein, Glück, Sport, Arbeitszeit und Tagebuch und eine Analyse, welche Gewohnheiten und Umweltfaktoren deine Werte bewegen. Eine Web-App: Jedes Konto besteht aus Name und PIN und liegt verschlüsselt auf dem Gerät. Wer will, verbindet es mit einem Online-Konto (E-Mail und Passwort) und nutzt es auf mehreren Geräten gleichzeitig; die Daten werden vorher auf dem Gerät verschlüsselt. Freunde nutzen denselben Link und legen ihr eigenes Konto an.
 
-Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.30.0.
+Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.31.0.
 
 ## Auf GitHub Pages bringen (kostenlos)
 
@@ -59,7 +59,7 @@ Die Build-Ausgabe nennt es beim Namen („geändert gegenüber dem letzten Build
 
 **Eine Datei ersetzen:** im Repository auf `app.js` klicken → Stift (**Edit**) nur zum Ansehen; besser **Add file → Upload files** und die neue `app.js` hineinziehen, **Commit changes**. Gleicher Name heißt ersetzen.
 
-Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.30.0 aktualisiert".
+Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.31.0 aktualisiert".
 
 **Vollständig einspielen** (bei größeren Updates oder wenn etwas nicht stimmt):
 
@@ -184,10 +184,12 @@ Das macht nur die Person, die die App auf GitHub betreibt. Freunde brauchen dana
 
 ## Aufbau der App
 
-Unten stehen fünf Reiter: **Heute**, **Logbuch**, **Training**, **Verlauf** und **Profil**.
+Unten stehen vier Reiter: **Heute**, **Logbuch**, **Training** und **Verlauf**. **Profil** öffnet sich über das runde Profilbild oben rechts auf „Heute“ (Initialen des Kontos).
+
+**Kopf wie in Apple Health** (`js/ui/kopf.js`): Jede Seite hat einen großen Titel – auf „Heute“ **Daily Overview** über der Tagesform, daneben das Profilbild, darunter Tag mit Pfeilen und Tag/Monat. Beim Hochscrollen wandert der Titel unter eine schmale Leiste, die milchig wird und ihn klein in der Mitte zeigt (Tipp darauf: nach oben); zieht man oben über den Rand, wächst der Titel leicht. Unterseiten haben oben links „‹ Profil“ bzw. „‹ Heute“. Bei „Bewegung reduzieren“ entfällt die Animation.
 
 - **Check-in-Knopf:** Er schwebt unten rechts in jedem Reiter und öffnet den Check-in als Blatt über der aktuellen Ansicht. Ist ein Check fällig, steht „Morgencheck“ oder „Abendcheck“ darauf. Ein gelbes Abzeichen zeigt, wie viele Checks im Nachtragefenster noch offen sind (Morgen und Abend je Tag, sobald der Zeitpunkt vorbei ist); ein Tippen öffnet den ältesten davon. Beim Herunterscrollen schrumpft er auf das Symbol. Schließen geht über das X oder die Escape-Taste; angefangene Antworten bleiben bis zum Speichern erhalten, auch nach einem Abstecher ins Logbuch. Zwischen Mitternacht und 4 Uhr gehört der Abendcheck noch zum Vortag, wie im Logbuch.
-- **Profil:** oben das Konto und eine Karte mit den Einsichten, darunter je eine eigene Seite für **Daten importieren**, **Körperdaten**, **Umwelt und Standort**, **Backup und Löschen**, **Einstellungen** und **Über Formkurve**. Jede Unterseite hat oben einen Pfeil zurück zur Übersicht und eine eigene Adresse, etwa `#profil/konto`.
+- **Profil** (Profilbild oben rechts): oben das Konto und eine Karte mit den Einsichten, darunter je eine eigene Seite für **Daten importieren**, **Körperdaten**, **Umwelt und Standort**, **Backup und Löschen**, **Einstellungen** und **Über Formkurve**. Jede Unterseite hat oben links „‹ Profil“ zurück zur Übersicht und eine eigene Adresse, etwa `#profil/konto`.
 - **Täglicher Import ohne Umweg:** Fehlt auf „Heute“ die letzte Nacht oder sind die Daten älter als 20 Stunden, steht oben ein Hinweis mit **Einfügen und importieren**.
 - **Tag oder Monat:** Über dem Titel auf „Heute“ steht ein Umschalter. Siehe den nächsten Abschnitt.
 
@@ -357,7 +359,8 @@ Auf „Heute“ erscheint eine Karte, wenn sich deine Werte über mehrere Tage v
 - **Erst mit Verlauf.** Warnungen, die auf der Baseline beruhen, brauchen mindestens 14 Vergleichsnächte. Ohne Historie bleibt es still.
 - **Pause.** „Verstanden“ legt denselben Hinweis 7 Tage schlafen; die Pause gilt auch nach einem Neustart.
 - **Keine Diagnose.** Die Texte benennen Abweichungen und raten zur ärztlichen Abklärung. In der Karte steht fest, dass bei Brustschmerz, Atemnot oder Ohnmacht der Notruf 112 gilt.
-- **Nicht umgesetzt:** Herzrhythmusstörungen (braucht ein zertifiziertes EKG) und Fieber (braucht verlässliche Hauttemperatur).
+- **Temperatur:** Nur **gemessene Körpertemperatur** (Fieberthermometer, z. B. über Apple Health „Körpertemperatur“) zählt – ab 37,5 °C als Signal der Infektwarnung, im Vitalanteil der Recovery (−1 bzw. ab 38 °C −2) und in der Infektgefahr (+25 bzw. +50 Punkte). Ohne Messung bleibt Temperatur ganz draußen. Hauttemperatur vom Band und Außentemperatur der Nacht hängen an Decke und Zimmer und werden nur angezeigt.
+- **Nicht umgesetzt:** Herzrhythmusstörungen (braucht ein zertifiziertes EKG).
 - In den Beispieldaten erscheinen keine Warnungen, damit erfundene Werte niemanden beunruhigen.
 
 ## Krankheitstage: was Infekten vorausgeht
@@ -371,7 +374,7 @@ Kranke Tage fallen aus der Baseline, damit ein Infekt die Normalwerte nicht verb
 3. **Kontrollen** sind alle Fenster gleicher Länge, die mindestens 10 Tage von jeder Episode entfernt liegen – weder im Vorlauf noch in der Krankheit noch in der Erholung danach.
 4. Je Größe vergleicht ein **Permutationstest** die Mittelwerte, die **Benjamini-Hochberg-Korrektur** berücksichtigt die vielen Vergleiche gleichzeitig. Angezeigt wird erst ab **3 Episoden** und 8 Kontrollfenstern; darunter steht, was fehlt.
 
-Geprüft werden 20 Größen aus fünf Gruppen: Schlaf (Dauer, Schuld, Score, Nächte unter 6 h, verschobener Rhythmus), Messung (Erholung, HRV, Ruhepuls), Belastung (Strain, Belastungsspitze, Schritte), Gewohnheiten (Alkohol, Restkoffein, Wasser, Stress, Tageslicht, Nikotin), Ereignisse (Reise, Feier) und Umwelt (Nachttemperatur).
+Geprüft werden 20 Größen aus fünf Gruppen: Schlaf (Dauer, Schuld, Score, Nächte unter 6 h, verschobener Rhythmus), Messung (Erholung, HRV, Ruhepuls), Belastung (Strain, Belastungsspitze, Schritte), Gewohnheiten (Alkohol, Restkoffein, Wasser, Stress, Tageslicht, Nikotin), Ereignisse (Reise, Feier) und Körper (gemessene Körpertemperatur, nur wenn vorhanden). Die Außentemperatur der Nacht zählt seit 0.31 nicht mehr.
 
 ### Die persönliche Gefahrenzahl
 

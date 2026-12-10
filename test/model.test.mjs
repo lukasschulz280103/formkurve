@@ -131,3 +131,11 @@ test('Schlafsitzungen, Phasen und Nickerchen', () => {
   assert.ok(d.main);
   near(d.napMin, 24, 1e-6);
 });
+
+test('Vitalwerte: nur gemessene Körpertemperatur zählt, Hauttemperatur nicht', () => {
+  assert.equal(vitalZ({ btemp: 36.8 }), -0);
+  assert.equal(vitalZ({ btemp: 37.6 }), -1);
+  assert.equal(vitalZ({ btemp: 38.4 }), -2);
+  // Ohne Thermometer kein Temperaturanteil
+  assert.equal(vitalZ({ resp: 0.2 }), -0);
+});

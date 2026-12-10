@@ -5,8 +5,8 @@ export function buildHints(d, prev, settings) {
   const out = [];
   const z = d.z || {};
   const m = settings.model;
-  if (isNum(z.rhr) && z.rhr >= 1.5 && ((isNum(z.temp) && z.temp >= 1.5) || (isNum(z.resp) && z.resp >= 1.5) || (isNum(z.hrv) && z.hrv <= -1.5))) {
-    out.push({ level: 'critical', title: 'Mögliches Krankheitssignal', text: 'Ruhepuls deutlich über deinem Normalbereich, zusammen mit auffälliger HRV, Atemfrequenz oder Temperatur. Gönn dir Ruhe. Das ist keine Diagnose; bei Beschwerden ärztlichen Rat einholen.' });
+  if (isNum(z.rhr) && z.rhr >= 1.5 && ((isNum(d.btemp) && d.btemp >= 37.5) || (isNum(z.resp) && z.resp >= 1.5) || (isNum(z.hrv) && z.hrv <= -1.5))) {
+    out.push({ level: 'critical', title: 'Mögliches Krankheitssignal', text: 'Ruhepuls deutlich über deinem Normalbereich, zusammen mit auffälliger HRV, Atemfrequenz oder gemessener Körpertemperatur. Gönn dir Ruhe. Das ist keine Diagnose; bei Beschwerden ärztlichen Rat einholen.' });
   }
   if (isNum(d.form) && d.form < 40 && isNum(prev?.form) && prev.form < 40 && isNum(z.rhr) && z.rhr > 1) {
     out.push({ level: 'warning', title: 'Zwei schwache Tage in Folge', text: 'Tagesform unter 40 und Ruhepuls erhöht. Ein lockerer Tag hilft meist mehr als ein hartes Training.' });

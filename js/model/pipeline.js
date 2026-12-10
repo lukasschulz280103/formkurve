@@ -367,7 +367,8 @@ export function computeAll({ index, workouts = [], survey = new Map(), journal =
 
     // Recovery
     d.z.sleep = sleepZ(d.sleepScore, m.recovery);
-    d.z.vital = vitalZ({ temp: d.z.temp, resp: d.z.resp, spo2: d.z.spo2 });
+    // Hauttemperatur im Schlaf hängt an Decke und Zimmer – nur gemessene Körpertemperatur zählt
+    d.z.vital = vitalZ({ btemp: d.btemp, resp: d.z.resp, spo2: d.z.spo2 });
     d.z.subj = subjectiveZ(d.survey?.a);
     d.z.subjW = tp?.on === false ? 1 : d.timing.subjWeight;
     const rec = recoveryScore(d.z, m.recovery);

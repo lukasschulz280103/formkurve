@@ -33,7 +33,7 @@ test('Er erklärt die wichtigen Stellen', () => {
 
 test('Die Ziele gibt es so auch in der Oberfläche', () => {
   // Grobe Gegenprobe: jede Auswahl muss als Klasse oder Beschriftung im Quelltext vorkommen
-  const quelle = ['today.js', 'app.js', 'checkin.js', 'components.js']
+  const quelle = ['today.js', 'app.js', 'checkin.js', 'components.js', 'kopf.js']
     .map((f) => readFileSync(new URL(`../js/ui/${f}`, import.meta.url), 'utf8')).join('\n');
   for (const s of STEPS) {
     if (!s.ziel) continue;
@@ -53,4 +53,15 @@ test('Von allein startet er nur, solange er nicht gesehen wurde', () => {
 test('Die Karte des Rundgangs ist im Stylesheet vorgesehen', () => {
   const css = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
   for (const k of ['.tour', '.tour-dim', '.tour-ring', '.tour-card']) assert.ok(css.includes(k), `${k} fehlt`);
+});
+
+test('Profil ist kein Reiter mehr, sondern das Bild oben rechts auf „Heute“', async () => {
+  const app = readFileSync(new URL('../js/ui/app.js', import.meta.url), 'utf8');
+  assert.ok(!/route: 'profil', label/.test(app));
+  const heute = readFileSync(new URL('../js/ui/today.js', import.meta.url), 'utf8');
+  assert.match(heute, /<\$\{Topbar\} profil title="Daily Overview"/);
+  const { initialen } = await import('../js/ui/kopf.js');
+  assert.equal(initialen('Lukas Schulz'), 'LS');
+  assert.equal(initialen('lukas'), 'L');
+  assert.equal(initialen(''), '');
 });

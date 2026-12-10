@@ -47,6 +47,8 @@ function infection(days, today, p, settings) {
     if (isNum(d.z?.rhr) && d.z.rhr >= p.z) sig.push('Ruhepuls erhöht');
     if (isNum(d.z?.hrv) && d.z.hrv <= -p.z) sig.push('HRV gesenkt');
     if (isNum(d.z?.resp) && d.z.resp >= p.z) sig.push('Atemfrequenz erhöht');
+    // Körpertemperatur nur, wenn sie gemessen wurde (Thermometer) – nie geschätzt
+    if (isNum(d.btemp) && d.btemp >= 37.5) sig.push(d.btemp >= 38 ? 'Fieber gemessen' : 'Körpertemperatur erhöht');
     if (sig.length < 2) return null;
     nights.push({ date, sig, stoer: disturbance(days, date, settings) });
   }

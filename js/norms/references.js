@@ -177,7 +177,7 @@ const REFS = {
       { label: 'Unauffällig (NEWS2, 0 Punkte)', value: '36,1–38,0 °C', src: 'news2' },
     ],
     personal: v == null ? null : `Gemessen: ${fmt(v, 1)} °C an der Haut.`,
-    app: 'Weicht die Temperatur mehr als eine übliche Schwankung von deinem Normalwert ab, ziehen die Vitalwerte Punkte ab.',
+    app: 'Nur zur Ansicht: Hauttemperatur hängt stark an Decke, Zimmer und Sitz des Bands und geht deshalb nicht in Erholung, Infektgefahr oder Warnungen ein. Dort zählt nur gemessene Körpertemperatur (Fieberthermometer, z. B. über Apple Health) – ab 37,5 °C leicht, ab 38 °C deutlich.',
     caveat: 'Für Hauttemperatur gibt es keine Normwerte; die Grenzen gelten für die Körperkerntemperatur.',
   }),
   asleep: (v, age) => {

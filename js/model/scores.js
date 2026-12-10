@@ -127,10 +127,13 @@ export function sleepScore({ asleepMin, needH, efficiency, restorativePct, regul
   return { score, parts };
 }
 
-/** Vitalwerte können nur abziehen: 0 bis -3. */
-export function vitalZ({ temp = null, resp = null, spo2 = null }) {
-  if (!isNum(temp) && !isNum(resp) && !isNum(spo2)) return null;
-  const pT = isNum(temp) ? Math.max(0, Math.abs(temp) - 1) : 0;
+/**
+ * Vitalwerte können nur abziehen: 0 bis -3. `btemp` ist gemessene Körpertemperatur in °C
+ * (Thermometer); ohne Messung bleibt Temperatur draußen. `temp` (z-Wert) nur noch für Altfälle.
+ */
+export function vitalZ({ temp = null, btemp = null, resp = null, spo2 = null }) {
+  if (!isNum(temp) && !isNum(btemp) && !isNum(resp) && !isNum(spo2)) return null;
+  const pT = isNum(btemp) ? (btemp >= 38 ? 2 : btemp >= 37.5 ? 1 : 0) : isNum(temp) ? Math.max(0, Math.abs(temp) - 1) : 0;
   const pR = isNum(resp) ? Math.max(0, resp - 1) : 0;
   const pS = isNum(spo2) ? Math.max(0, -spo2 - 1) : 0;
   return -Math.min(3, pT + pR + pS);

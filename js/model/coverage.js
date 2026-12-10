@@ -57,7 +57,7 @@ export const CALCS = [
   { id: 'balance', label: 'Belastungsbalance (7 zu 28 Tage)', why: 'Puls über den Tag, über vier Wochen', types: ['hr'], test: (h) => h('hr') },
   { id: 'hrvPart', label: 'HRV-Anteil der Recovery', why: 'HRV in der Nacht', types: ['hrv'], test: (h) => h('hrv') },
   { id: 'fitness', label: 'Langzeit-Fitness', why: 'Ruhepuls, HRV oder Aktivminuten', types: ['hrv', 'hr', 'rhr'], test: (h) => h('hrv') || h('hr') || h('rhr') },
-  { id: 'vital', label: 'Vitalanteil der Recovery', why: 'Atemfrequenz, Blutsauerstoff oder Hauttemperatur', types: ['resp', 'spo2', 'wtemp'], test: (h) => h('resp') || h('spo2') || h('wtemp') },
+  { id: 'vital', label: 'Vitalanteil der Recovery', why: 'Atemfrequenz, Blutsauerstoff oder gemessene Körpertemperatur', types: ['resp', 'spo2', 'btemp'], test: (h) => h('resp') || h('spo2') || h('btemp') },
   { id: 'warnInfekt', label: 'Frühwarnung „beginnender Infekt“', why: 'zwei der drei Werte HRV, Ruhepuls, Atemfrequenz', types: ['hrv', 'hr', 'rhr', 'resp', 'sleep'], needsBase: true, test: (h) => [h('hrv'), nightPulse(h), h('resp')].filter(Boolean).length >= 2 },
   { id: 'warnRhr', label: 'Frühwarnung „Ruhepuls dauerhaft hoch“', why: 'Puls in der Nacht', types: ['hr', 'rhr', 'sleep'], test: nightPulse },
   { id: 'warnSpo2', label: 'Frühwarnung „Blutsauerstoff niedrig“', why: 'nächtliche SpO₂-Messung', types: ['spo2'], test: (h) => h('spo2') },

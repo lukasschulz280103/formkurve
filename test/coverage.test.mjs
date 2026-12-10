@@ -101,7 +101,7 @@ test('Vitalwerte: einzeln ohne Folge, alle drei kosten den Vitalanteil', () => {
   assert.deepEqual(einer.rows.find((x) => x.type === 'resp').blocks, []);
   assert.equal(dataAlert(einer), null);
   assert.ok(!labels(einer.blocked).includes('Vitalanteil der Recovery'), 'SpO₂ und Temperatur tragen ihn weiter');
-  const alle = report({ index: index(ALL.filter((t) => !['resp', 'spo2', 'wtemp'].includes(t))) });
+  const alle = report({ index: index(ALL.filter((t) => !['resp', 'spo2', 'btemp'].includes(t))) });
   assert.ok(labels(alle.blocked).includes('Vitalanteil der Recovery'));
   assert.ok(labels(alle.blocked).includes('Frühwarnung „Blutsauerstoff niedrig“'));
   // Infektwarnung braucht zwei von drei Signalen: ohne Atemfrequenz bleiben HRV und Puls

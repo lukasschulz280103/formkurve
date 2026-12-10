@@ -1,6 +1,11 @@
 // Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
 // ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
 export const CHANGELOG = [
+  { v: '0.31.0', items: [
+    'Temperatur: Die Außentemperatur der Nacht zählt nicht mehr zur Infektgefahr, die Hauttemperatur vom Band nicht mehr zu Erholung und Warnungen. Gerechnet wird nur mit gemessener Körpertemperatur (Thermometer, Apple Health) – und nur, wenn es sie gibt.',
+    'Profil ist kein Reiter mehr: Profilbild oben rechts auf „Heute“, darüber der große Titel „Daily Overview“.',
+    'Kopf wie in Apple Health: großer Titel, der beim Scrollen unter eine milchige Leiste wandert und dort klein erscheint; oben über den Rand ziehen lässt ihn wachsen. Unterseiten mit „‹ Profil“ bzw. „‹ Heute“.',
+  ] },
   { v: '0.30.0', items: [
     '„War das Sport?“ neu: Tag und Uhrzeit groß oben, darunter der Puls rund um den Abschnitt mit dem Abschnitt hervorgehoben, Kennzahlen als kleine Marken; Zeit anpassen nur bei Bedarf.',
     'Uhrzeiten wieder mit Rädern wie in der Uhr-App des iPhones – Stunde und Minute drehen, Minuten in 5er-Schritten.',

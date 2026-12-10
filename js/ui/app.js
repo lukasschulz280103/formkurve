@@ -20,7 +20,6 @@ const TABS = [
   { route: 'logbuch', label: 'Logbuch', icon: 'book' },
   { route: 'training', label: 'Training', icon: 'dumbbell' },
   { route: 'verlauf', label: 'Verlauf', icon: 'trends' },
-  { route: 'profil', label: 'Profil', icon: 'user' },
 ];
 
 /** „Heute“ zeigt entweder den Tag oder den Monatskalender. */
@@ -33,7 +32,7 @@ const VIEWS = { heute: HomeView, logbuch: JournalView, training: TrainingView, v
 
 function TabBar({ s }) {
   return html`<nav class="tabbar" aria-label="Hauptnavigation"><div class="tabbar-inner">
-    ${TABS.map((t) => html`<button type="button" class="tab" aria-current=${s.route === t.route ? 'page' : null} onClick=${() => navigate(t.route)}>
+    ${TABS.map((t) => html`<button type="button" class="tab" aria-current=${s.route === t.route || (t.route === 'heute' && s.route === 'profil') ? 'page' : null} onClick=${() => navigate(t.route)}>
       <${Icon} name=${t.icon} size=${24} />${t.label}
     </button>`)}
   </div></nav>`;

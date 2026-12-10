@@ -94,7 +94,7 @@ function Hub() {
   const last = repo.index.lastSample;
   const backup = repo.meta.lastBackup;
   return html`
-    <${Topbar} title="Profil" />
+    <${Topbar} title="Profil" sub=${state.demo ? 'Beispieldaten' : state.account?.name || null} back=${{ label: 'Heute', onClick: () => navigate('heute') }} />
     <main class="view">
       <${AccountCard} />
       <${InsightsCard} />

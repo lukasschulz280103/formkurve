@@ -7,7 +7,7 @@ import { PeriodChart } from './charts.js';
 import { periodAverages, periodSummary } from '../model/periods.js';
 import { InfoButton } from './info.js';
 import { Icon } from './icons.js';
-import { num, hours, clock, dayLabel, dateFull, signed, ago } from './format.js';
+import { num, hours, clock, dayLabel, dateFull, dateShort, signed, ago } from './format.js';
 import { addDays } from '../core/time.js';
 import { isNum } from '../core/stats.js';
 import { timingNote, eveningNote } from '../survey/timing.js';
@@ -28,18 +28,8 @@ import { WORKOUT_LABEL } from '../data/normalize.js';
 import { formatPlace } from '../context/location.js';
 import { JournalToday } from './journalView.js';
 
-/** Kopfzeile; prev und next sind { label, disabled, onClick }, above steht über dem Titel. */
-export function Topbar({ title, sub, above = null, prev = null, next = null }) {
-  return html`<header class="topbar">
-    ${prev ? html`<button class="iconbtn" aria-label=${prev.label} disabled=${prev.disabled} onClick=${prev.onClick}><${Icon} name="left" /></button>` : null}
-    <div class="grow" style=${prev || next ? 'text-align:center' : ''}>
-      ${above}
-      <h1>${title}</h1>
-      ${sub ? html`<div class="sub">${sub}</div>` : null}
-    </div>
-    ${next ? html`<button class="iconbtn" aria-label=${next.label} disabled=${next.disabled} onClick=${next.onClick}><${Icon} name="right" /></button>` : null}
-  </header>`;
-}
+export { Topbar, SubTopbar } from './kopf.js';
+import { Topbar, SubTopbar } from './kopf.js';
 
 /** Umschalter über dem Titel: Tagesansicht oder Monatskalender. */
 export function HomeSwitch() {
@@ -48,17 +38,6 @@ export function HomeSwitch() {
     <button type="button" aria-pressed=${month ? 'false' : 'true'} onClick=${() => setHomeView('day')}><${Icon} name="sun" size=${14} />Tag</button>
     <button type="button" aria-pressed=${month ? 'true' : 'false'} onClick=${() => setHomeView('month')}><${Icon} name="calendar" size=${14} />Monat</button>
   </div>`;
-}
-
-/** Kopfzeile einer Unterseite im Reiter „Profil“ mit Zurück-Knopf. */
-export function SubTopbar({ title, sub, back = 'profil', backLabel = 'Zurück zum Profil' }) {
-  return html`<header class="topbar">
-    <button type="button" class="iconbtn" aria-label=${backLabel} onClick=${() => navigate(back)}><${Icon} name="left" /></button>
-    <div class="grow">
-      <h1>${title}</h1>
-      ${sub ? html`<div class="sub">${sub}</div>` : null}
-    </div>
-  </header>`;
 }
 
 export function DemoBanner() {
@@ -712,7 +691,8 @@ export function TodayView() {
   }
 
   return html`
-    <${Topbar} above=${html`<${HomeSwitch} />`} title=${dayLabel(date, state.today)} sub=${dateFull(date)}
+    <${Topbar} profil title="Daily Overview" above=${html`<${HomeSwitch} />`}
+      sub=${['Heute', 'Gestern', 'Vorgestern'].includes(dayLabel(date, state.today)) ? `${dayLabel(date, state.today)} · ${dateShort(date)}` : dateFull(date)}
       prev=${{ label: 'Vortag', disabled: !firstDay || date <= firstDay, onClick: () => shiftDate(-1) }}
       next=${{ label: 'Folgetag', disabled: date >= state.today, onClick: () => shiftDate(1) }} />
     <main class="view kacheln" id="main">

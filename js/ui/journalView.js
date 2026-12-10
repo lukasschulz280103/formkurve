@@ -2,6 +2,7 @@
 import { html, useState, useEffect, useRef, useMemo } from '../vendor/preact-htm.js';
 import { state, update, changeJournal, openJournal, toast, patchSettings } from './state.js';
 import { DemoBanner } from './today.js';
+import { Topbar } from './kopf.js';
 import { ChartCard, RANGES } from './trends.js';
 import { Segmented, Stepper, Switch, ZeitFeld } from './components.js';
 import { TimeChart } from './charts.js';
@@ -603,14 +604,9 @@ export function JournalView() {
     window.scrollTo?.(0, 0);
   }, [tab]);
   return html`
-    <header class="topbar">
-      ${tab === 'tag' ? html`<button class="iconbtn" aria-label="Vortag" onClick=${() => go(-1)}><${Icon} name="left" /></button>` : null}
-      <div class="grow" style=${tab === 'tag' ? 'text-align:center' : ''}>
-        <h1>Logbuch</h1>
-        <div class="sub">${tab === 'tag' ? dayTitle(date, today) : 'Rückblick'}</div>
-      </div>
-      ${tab === 'tag' ? html`<button class="iconbtn" aria-label="Folgetag" disabled=${date >= today} onClick=${() => go(1)}><${Icon} name="right" /></button>` : null}
-    </header>
+    <${Topbar} title="Logbuch" sub=${tab === 'tag' ? dayTitle(date, today) : 'Rückblick'}
+      prev=${tab === 'tag' ? { label: 'Vortag', disabled: false, onClick: () => go(-1) } : null}
+      next=${tab === 'tag' ? { label: 'Folgetag', disabled: date >= today, onClick: () => go(1) } : null} />
     <main class="view">
       <${DemoBanner} />
       <${Segmented} label="Ansicht" value=${tab} onChange=${(v) => update({ journalTab: v })} options=${[{ value: 'tag', label: 'Tag' }, { value: 'rueckblick', label: 'Rückblick' }]} />

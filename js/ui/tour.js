@@ -80,6 +80,11 @@ export const STEPS = [
     text: 'Deine Werte über Wochen und Monate. Hier siehst du Richtungen statt Tagesschwankungen – und ob eine Umstellung wirklich etwas gebracht hat.',
   },
   {
+    id: 'profil', route: 'heute', home: 'day', ziel: '.lt-kopf .lt-profil',
+    titel: 'Profil',
+    text: 'Dein Profilbild oben rechts auf „Heute“ öffnet Einsichten, Datenimport, Geräte, Sicherung, Konto und Einstellungen.',
+  },
+  {
     id: 'einsichten', route: 'profil', sub: 'einsichten',
     titel: 'Einsichten',
     text: 'Die App rechnet nach, was bei dir wirklich zusammenhängt: Alkohol und Ruhepuls, späte Koffeindosis und Schlaf, Trainingslast und Erholung. Mit Stichprobengröße und Signifikanz, damit aus Zufall kein Rat wird.',
@@ -112,7 +117,7 @@ export const STEPS = [
   {
     id: 'ende', route: 'heute', home: 'day',
     titel: 'Fertig',
-    text: 'Das war alles. Die ersten zwei Wochen baut die App deine Baseline auf; bis dahin sind einzelne Werte noch vorsichtig zu lesen. Den Rundgang findest du jederzeit unter Profil → Einstellungen.',
+    text: 'Das war alles. Die ersten zwei Wochen baut die App deine Baseline auf; bis dahin sind einzelne Werte noch vorsichtig zu lesen. Den Rundgang findest du jederzeit über dein Profilbild oben rechts → Einstellungen.',
   },
 ];
 
