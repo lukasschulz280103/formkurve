@@ -79,7 +79,9 @@ export function SessionEdit({ item, onClose }) {
   // Gemessene Dauer bleibt, wie sie ist; Eingaben gehen in 5-Minuten-Schritten
   const [dauer, setDauer] = useState(String(Math.round(item.durMin || 0) || 45));
   const [km, setKm] = useState(isNum(item.km) ? String(item.km).replace('.', ',') : '');
-  const [note, setNote] = useState(item.note || '');
+  const [note, setNote] = useState(item.note || item.beschreibung || '');
+  const [titel, setTitel] = useState(item.titel || '');
+  const [rpe, setRpe] = useState(isNum(item.rpe) ? item.rpe : null);
   const [place, setPlace] = useState(item.place || '');
   const [stress, setStress] = useState(item.stress === true);
   const [photos, setPhotos] = useState(item.photos || []);
@@ -137,6 +139,7 @@ export function SessionEdit({ item, onClose }) {
           type: 'sport', kind: coarseKind(sport), sport, min: Math.round(dur), at: von,
           km: kmNum || undefined, note: note.trim() || undefined, place: place.trim() || undefined,
           photos: photos.length ? photos : undefined, stress: stress || undefined,
+          titel: titel.trim() || undefined, rpe: rpe ?? undefined,
         }).rec);
         toast(`${SPORT[sport]?.label || sportLabel(sport)} am ${new Date(`${tag}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })} eingetragen`);
         onClose();
@@ -149,6 +152,7 @@ export function SessionEdit({ item, onClose }) {
           type: 'sport', kind: coarseKind(sport), sport, min: Math.round(dur), at: von,
           km: kmNum || undefined, note: note.trim() || undefined, place: place.trim() || undefined,
           photos: photos.length ? photos : undefined, stress: stress || undefined,
+          titel: titel.trim() || undefined, rpe: rpe ?? undefined,
         }).rec);
         toast('Verschoben und gespeichert');
         onClose();
@@ -160,12 +164,14 @@ export function SessionEdit({ item, onClose }) {
             kind: coarseKind(sport), sport, min: Math.round(dur), at: von,
             km: kmNum, note: note.trim() || undefined, place: place.trim() || undefined,
             photos: photos.length ? photos : undefined, stress: stress || undefined,
+            titel: titel.trim() || undefined, rpe: rpe ?? undefined,
           });
         }
         return setPatch(rec, item.key, {
           sport, kind: coarseKind(sport), t, durMin: Math.round(dur), km: kmNum,
           note: note.trim() || null, place: place.trim() || null,
           photos: photos.length ? photos : null, stress: stress || null,
+          titel: titel.trim() || null, rpe: rpe ?? null,
         });
       });
       toast('Gespeichert');
@@ -210,6 +216,7 @@ export function SessionEdit({ item, onClose }) {
         <button class="iconbtn" aria-label="Schließen" onClick=${onClose}><${Icon} name="close" /></button>
       </div>
 
+      <label class="field-label">Titel <input class="field" type="text" placeholder=${sportLabel(sport)} value=${titel} onInput=${(e) => setTitel(e.currentTarget.value)} /></label>
       <${SportPicker} id="se-sport" value=${sport} onChange=${setSport} top=${item.neu ? [] : [item.sport || item.kind].filter(Boolean)} />
 
       <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
@@ -221,7 +228,14 @@ export function SessionEdit({ item, onClose }) {
       </div>
 
       <label class="field-label">Ort <input class="field" type="text" placeholder="z. B. Volkspark, Fitnessstudio" value=${place} onInput=${(e) => setPlace(e.currentTarget.value)} /></label>
-      <label class="field-label">Notiz <textarea class="field" rows="2" placeholder="Wie lief es?" value=${note} onInput=${(e) => setNote(e.currentTarget.value)}></textarea></label>
+      <label class="field-label">Beschreibung <textarea class="field" rows="3" placeholder="Wie lief es?" value=${note} onInput=${(e) => setNote(e.currentTarget.value)}></textarea></label>
+      <div class="stack-s">
+        <div class="row between"><b class="small">Wie anstrengend war es?</b>
+          <span class="small muted">${rpe ? `${rpe} von 10` : 'nicht angegeben'}${rpe ? html` · <button type="button" class="linkbtn" onClick=${() => setRpe(null)}>entfernen</button>` : null}</span></div>
+        <input type="range" class="rpe" min="1" max="10" step="1" value=${rpe || 5} aria-label="Anstrengung von 1 bis 10"
+          onInput=${(e) => setRpe(Number(e.currentTarget.value))} style=${`--p:${((rpe || 5) - 1) / 9}`} />
+        <div class="row between tiny muted"><span>Leicht</span><span>Moderat</span><span>Schwer</span><span>Maximal</span></div>
+      </div>
 
       <div class="stack-s">
         <span class="small muted">Bilder (${photos.length} von ${MAX_PHOTOS}) – bleiben auf diesem Gerät</span>

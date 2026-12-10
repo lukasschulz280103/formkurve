@@ -2,7 +2,7 @@
 
 Persönliche Tagesform, Recovery, Schlaf und Strain aus den Daten deines Amazfit Helio Strap, dazu ein kurzer Morgen- und Abendcheck, ein Logbuch für Wasser, Koffein, Glück, Sport, Arbeitszeit und Tagebuch und eine Analyse, welche Gewohnheiten und Umweltfaktoren deine Werte bewegen. Eine Web-App: Jedes Konto besteht aus Name und PIN und liegt verschlüsselt auf dem Gerät. Wer will, verbindet es mit einem Online-Konto (E-Mail und Passwort) und nutzt es auf mehreren Geräten gleichzeitig; die Daten werden vorher auf dem Gerät verschlüsselt. Freunde nutzen denselben Link und legen ihr eigenes Konto an.
 
-Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.34.0.
+Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.35.0.
 
 ## Auf GitHub Pages bringen (kostenlos)
 
@@ -59,7 +59,7 @@ Die Build-Ausgabe nennt es beim Namen („geändert gegenüber dem letzten Build
 
 **Eine Datei ersetzen:** im Repository auf `app.js` klicken → Stift (**Edit**) nur zum Ansehen; besser **Add file → Upload files** und die neue `app.js` hineinziehen, **Commit changes**. Gleicher Name heißt ersetzen.
 
-Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.34.0 aktualisiert".
+Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.35.0 aktualisiert".
 
 **Vollständig einspielen** (bei größeren Updates oder wenn etwas nicht stimmt):
 
@@ -366,6 +366,18 @@ Auf „Heute“ erscheint eine Karte, wenn sich deine Werte über mehrere Tage v
 - **Temperatur:** Nur **gemessene Körpertemperatur** (Fieberthermometer, z. B. über Apple Health „Körpertemperatur“) zählt – ab 37,5 °C als Signal der Infektwarnung, im Vitalanteil der Recovery (−1 bzw. ab 38 °C −2) und in der Infektgefahr (+25 bzw. +50 Punkte). Ohne Messung bleibt Temperatur ganz draußen. Hauttemperatur vom Band und Außentemperatur der Nacht hängen an Decke und Zimmer und werden nur angezeigt.
 - **Nicht umgesetzt:** Herzrhythmusstörungen (braucht ein zertifiziertes EKG).
 - In den Beispieldaten erscheinen keine Warnungen, damit erfundene Werte niemanden beunruhigen.
+
+## Training aufnehmen
+
+Im Reiter **Training** ganz oben der grüne Startknopf (`js/ui/aufnahmeView.js`, Rechnung in `js/workout/aufnahme.js`). Ablauf wie bei Strava, Aussehen wie Apple Fitness/Health:
+
+1. **Start:** Sportart wählen (zuletzt genutzte oben), Strecke mit GPS an oder aus (bei Laufen, Rad, Gehen, Wandern, Rudern, Ski von selbst an), Puls live von verbundenen Geräten (Pulsgurt, Uhr, Helio – bei diesem schaltet die App „Puls live“ selbst ein). Countdown 3-2-1.
+2. **Während:** große Stoppuhr, Distanz, Pace bzw. km/h (letzte 60 s), Ø-Pace, Puls mit schlagendem Herz, Ø-Puls, aktive kcal (mit Puls nach Keytel, sonst MET), Strecke als Linie (ohne Kartenkacheln – nichts geht an fremde Server), Runden. Knöpfe: Runde, Pause; pausiert: Beenden, Weiter (Zeit blinkt gelb). Pfeil nach unten verkleinert zu einer Leiste über den Reitern; im Reiter „Training“ stemmt die **Hantel** solange Gewichte und ein roter Punkt pulsiert (pausiert: gelb, still).
+3. **Speichern:** Titel-Vorschlag wie bei Strava („Morgenlauf“, „Kraft am Abend“), Beschreibung, Sportart, „Wie anstrengend war es?“ 1–10, Kilometer-Abschnitte. „Fortsetzen“ geht zurück in die Aufnahme, „Verwerfen“ fragt nach.
+
+- **Übersteht das Schließen der App:** Die Aufnahme liegt nach jeder Änderung im Gerätespeicher; die Zeit wird immer aus Zeitstempeln gerechnet. Beendet iOS die Web-App, läuft sie beim Öffnen weiter. Der Bildschirm bleibt an (Wake Lock). **Grenze der Web-App:** Bei gesperrtem Bildschirm liefert Safari kein GPS – die Strecke hat dann eine Lücke, Zeit und Puls (vom Band) stimmen. Die native App kann später Hintergrund-GPS bekommen.
+- **Wie ein Import gespeichert:** ein Training mit Quelle „Formkurve“ (Route als Polyline, Abschnitte, Runden, Höhenmeter, Pausen) plus die Pulswerte als Messwerte – Last, Zonen, Wochenpensum und Erkennung rechnen es von selbst mit; über das Online-Konto auf allen Geräten.
+- **Später bearbeiten** wie bei Strava: im Feed oder in der Detailansicht „Bearbeiten“ – Titel, Beschreibung, Sportart, Anstrengung, Zeiten, Strecke, Ort, Bilder. Titel und Anstrengung gibt es jetzt für jede Einheit, auch gemessene und von Hand eingetragene.
 
 ## Abgleich mit deinem Gefühl (Kalibrierung)
 

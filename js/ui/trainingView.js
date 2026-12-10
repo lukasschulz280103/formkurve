@@ -11,6 +11,7 @@ import { num, hours, ago } from './format.js';
 import { sportLabel } from '../model/sports.js';
 import { addDays } from '../core/time.js';
 import { wischRichtung } from './dayView.js';
+import { aufnahmeOeffnen } from './aufnahmeView.js';
 import { WHO, wochenBilanz, belastungsHinweis, bestwerte } from '../model/trainingWeek.js';
 import { platform } from '../platform/index.js';
 import * as J from '../journal/journal.js';
@@ -83,6 +84,20 @@ function WochenKarte({ liste, onTag }) {
     </div>
     ${hinweis ? html`<p class=${`small c-${hinweis.ton}`} style="margin:0">${hinweis.text}</p>` : null}
     <p class="tiny muted" style="margin:0">Tag antippen für Einzelheiten und Eintragen; waagrecht wischen wechselt die Woche. Ziel nach WHO: 150–300 Minuten je Woche, dazu an 2 Tagen Kraft.</p>
+  </section>`;
+}
+
+/** Großer Startknopf wie in Apple Fitness – oder die laufende Aufnahme. */
+function AufnahmeKarte() {
+  const a = state.aufnahme;
+  return html`<section class="card aufnahme-karte" aria-labelledby="ak-h">
+    <div class="grow">
+      <h2 id="ak-h">${a ? (a.status === 'fertig' ? 'Aufnahme beendet' : a.status === 'pause' ? 'Aufnahme pausiert' : 'Aufnahme läuft') : 'Training aufnehmen'}</h2>
+      <p class="small muted" style="margin:0">${a ? `${sportLabel(a.sport)} – antippen zum Öffnen` : 'Zeit, Strecke mit GPS, Puls live, Runden'}</p>
+    </div>
+    <button type="button" class=${`startknopf klein${a ? ' laeuft' : ''}`} onClick=${aufnahmeOeffnen} aria-label=${a ? 'Aufnahme öffnen' : 'Training aufnehmen'}>
+      ${a ? html`<${Icon} name="up" size=${22} />` : html`<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor" /></svg>`}
+    </button>
   </section>`;
 }
 
@@ -203,6 +218,7 @@ export function TrainingView() {
     <${Topbar} title="Training" sub=${`${liste.length} ${liste.length === 1 ? 'Einheit' : 'Einheiten'} insgesamt`} />
     <main class="view">
       <${DemoBanner} />
+      <${AufnahmeKarte} />
       <${WochenKarte} liste=${liste} onTag=${setTag} />
       <${Schnell} onNeu=${setNeu} />
       <${DetectCard} date=${state.today} />

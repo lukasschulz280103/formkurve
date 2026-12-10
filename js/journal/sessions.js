@@ -10,7 +10,9 @@
 //   t        anderer Beginn (Zeitstempel)
 //   durMin   andere Dauer
 //   km       Strecke von Hand
-//   note     Notiz
+//   note     Notiz bzw. Beschreibung
+//   titel    eigener Titel (wie bei Strava)
+//   rpe      Anstrengung 1–10
 //   place    Ort (Text)
 //   photos   [{ id, w, h }] – die Bilder selbst liegen lokal im Bereich „media“
 //   stress   true = kein Training, sondern Stress oder Hektik
@@ -102,7 +104,7 @@ export function applyPatches(workouts, rec, date = null) {
   const eigene = date ? ownSessions(rec, date) : [];
   if (eigene.length) workouts = workouts.filter((w) => !eigene.some((e) => ueberdeckt(e, w)));
   workouts = ohneDoppelte(workouts, patches);
-  if (!Object.keys(patches).length) return workouts.map((w) => ({ ...w, key: wkKey(w) }));
+  if (!Object.keys(patches).length) return workouts.map((w) => ({ ...w, key: wkKey(w), note: w.note || w.beschreibung || null }));
   const versteckt = new Set();
   for (const p of Object.values(patches)) for (const k of p.hides || []) versteckt.add(k);
   const out = [];
@@ -112,7 +114,7 @@ export function applyPatches(workouts, rec, date = null) {
     const p = patches[key];
     if (p?.deleted) continue;
     if (!p) {
-      out.push({ ...w, key });
+      out.push({ ...w, key, note: w.note || w.beschreibung || null });
       continue;
     }
     out.push({
@@ -123,7 +125,9 @@ export function applyPatches(workouts, rec, date = null) {
       sport: p.sport || w.sport,
       kind: p.kind || w.kind,
       km: isNum(p.km) ? p.km : w.km,
-      note: p.note || null,
+      note: p.note || w.beschreibung || null,
+      titel: p.titel || w.titel || null,
+      rpe: isNum(p.rpe) ? p.rpe : (w.rpe ?? null),
       place: p.place || null,
       photos: p.photos || null,
       stress: p.stress === true,
@@ -149,6 +153,7 @@ export function ownSessions(rec, date) {
       kind: e.kind,
       km: isNum(e.km) ? e.km : null,
       note: e.note || null,
+      titel: e.titel || null,
       place: e.place || null,
       photos: e.photos || null,
       rpe: e.rpe ?? null,

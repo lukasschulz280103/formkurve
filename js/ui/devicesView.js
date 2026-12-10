@@ -33,6 +33,29 @@ function verwaltung() {
   return mgr;
 }
 
+/**
+ * Live-Puls für die Trainingsaufnahme: der frischeste Wert eines verbundenen Geräts.
+ * Liefert { bpm, name } oder null. Beim Helio wird „Puls live“ bei Bedarf eingeschaltet.
+ */
+export function livePuls() {
+  if (!mgr || mgr.repo !== state.repo) return null;
+  const z = mgr.zustand().filter((g) => g.status === 'verbunden' && g.bpm);
+  return z.length ? { bpm: z[0].bpm, name: z[0].name || 'Bluetooth' } : null;
+}
+
+/** Verbundene Geräte mit Puls live – Helio bekommt „Puls live“ eingeschaltet. */
+export async function pulsFuerAufnahme() {
+  const m = verwaltung();
+  const verbunden = m.zustand().filter((g) => g.status === 'verbunden' && ARTEN[g.art]?.live);
+  for (const g of verbunden) if (g.art === 'helio' && !g.liveAn) await m.liveUmschalten(g.id).catch(() => {});
+  return verbunden.map((g) => g.name || ARTEN[g.art].label);
+}
+
+export function verbundeneLiveGeraete() {
+  if (!mgr || mgr.repo !== state.repo) return [];
+  return mgr.zustand().filter((g) => g.status === 'verbunden' && ARTEN[g.art]?.live).map((g) => ({ name: g.name || ARTEN[g.art].label, bpm: g.bpm || null }));
+}
+
 /** Ein Wert groß, mit Einheit darunter. */
 function Live({ label, wert, einheit, hinweis = null }) {
   return html`<div class="live">

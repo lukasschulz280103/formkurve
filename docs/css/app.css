@@ -1549,3 +1549,104 @@ p.c-muted { color: var(--muted); }
 }
 .kw-versteckt { grid-column: span 2; }
 @media (prefers-reduced-motion: reduce) { .kw.wackelt { animation: none; outline: 2px dashed var(--line); outline-offset: 2px; } }
+
+/* Training aufnehmen – Apple Fitness/Health: große runde Ziffern, runde Knöpfe */
+.tab-icon { position: relative; display: inline-grid; place-items: center; }
+.tab.nimmt-auf { color: var(--accent); }
+.tab.nimmt-auf .tab-icon svg { animation: hantel 1.4s cubic-bezier(0.45, 0, 0.3, 1) infinite; transform-origin: 50% 60%; }
+.tab.nimmt-auf.pausiert .tab-icon svg { animation: none; opacity: 0.7; }
+.tab-punkt { position: absolute; top: -2px; right: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--crit); box-shadow: 0 0 0 2px var(--surface); animation: punkt 1.4s ease-in-out infinite; }
+.tab.nimmt-auf.pausiert .tab-punkt { background: var(--warn); animation: none; }
+@keyframes hantel {
+  0%, 100% { transform: translateY(2px) rotate(0); }
+  35% { transform: translateY(-4px) rotate(-8deg); }
+  50% { transform: translateY(-5px) rotate(0); }
+  65% { transform: translateY(-4px) rotate(8deg); }
+}
+@keyframes punkt { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.8); } }
+
+.aufnahme-karte { display: flex; align-items: center; gap: 14px; }
+.aufnahme-karte h2 { font-size: 17px; }
+.startknopf {
+  display: grid; place-items: center; width: 100%; min-height: 64px; margin-top: 4px; border: 0; border-radius: 999px;
+  background: var(--good); color: #fff; font: inherit; font-size: 20px; font-weight: 750; letter-spacing: 0.01em; cursor: pointer;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--good) 40%, transparent); transition: transform 0.12s ease;
+}
+.startknopf:active { transform: scale(0.97); }
+.startknopf.klein { flex: none; width: 58px; height: 58px; min-height: 0; margin: 0; padding-left: 3px; }
+.startknopf.klein.laeuft { background: var(--accent); padding-left: 0; box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 40%, transparent); animation: punkt 1.8s ease-in-out infinite; }
+.schnell-btn.an { border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, var(--surface)); box-shadow: inset 0 0 0 1px var(--good); }
+
+.aufnahme-voll {
+  position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; gap: 14px; overflow-y: auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) max(18px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 20px) max(18px, env(safe-area-inset-left, 0px));
+  background: var(--bg); animation: hochfahren 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes hochfahren { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.av-kopf { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; }
+.av-titel { display: grid; justify-items: center; line-height: 1.2; }
+.av-titel b { font-size: 17px; }
+.av-punkt { justify-self: end; width: 10px; height: 10px; border-radius: 50%; background: var(--crit); animation: punkt 1.4s ease-in-out infinite; }
+.pausiert .av-punkt { background: var(--warn); animation: none; }
+.av-zeit { text-align: center; font-size: clamp(64px, 21vw, 92px); font-weight: 700; letter-spacing: -0.03em; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.aufnahme-voll.pausiert .av-zeit { animation: blinken 1.6s steps(2, start) infinite; color: var(--warn); }
+@keyframes blinken { to { visibility: hidden; } }
+.av-werte { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.aw { display: grid; gap: 2px; padding: 12px 14px; border-radius: 18px; background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / 0.05); }
+.aw-label { font-size: 13px; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.aw-wert { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.05; }
+.aw-wert small { font-size: 15px; font-weight: 600; color: var(--muted); margin-left: 2px; }
+.aw.klein .aw-wert { font-size: 24px; }
+.aw-herz { color: var(--crit); font-style: normal; display: inline-block; animation: herz 1s ease-in-out infinite; }
+@keyframes herz { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(1); } }
+.av-karte { border-radius: 18px; background: var(--surface); padding: 6px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.05); }
+.strecke { display: block; width: 100%; height: auto; }
+.strecke-jetzt { animation: punkt 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.av-runden { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.av-runden li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 12px; align-items: baseline; padding: 8px 12px; border-radius: 12px; background: var(--surface); font-size: 14px; }
+.av-runden li span:first-child { color: var(--muted); font-weight: 600; }
+.av-knoepfe { margin-top: auto; display: flex; justify-content: center; align-items: flex-end; gap: 36px; padding-top: 8px; }
+.rk { display: grid; justify-items: center; gap: 6px; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.rk > span { display: grid; place-items: center; width: 70px; height: 70px; border-radius: 50%; transition: transform 0.12s ease; }
+.rk.gross > span { width: 92px; height: 92px; }
+.rk:active > span { transform: scale(0.92); }
+.rk.grau > span { background: var(--surface-2); color: var(--ink); }
+.rk.gelb > span { background: color-mix(in srgb, var(--warn) 22%, var(--surface)); color: var(--warn); }
+.rk.gruen > span { background: color-mix(in srgb, var(--good) 20%, var(--surface)); color: var(--good); }
+.rk.rot > span { background: color-mix(in srgb, var(--crit) 16%, var(--surface)); color: var(--crit); }
+
+.countdown { align-items: center; justify-content: center; gap: 40px; }
+.cd-ring { display: grid; place-items: center; width: 220px; height: 220px; border-radius: 50%; border: 10px solid var(--good); }
+.cd-ring span { font-size: 96px; font-weight: 800; color: var(--good); animation: zaehlen 0.8s ease-out; }
+@keyframes zaehlen { from { transform: scale(1.6); opacity: 0; } 30% { opacity: 1; } to { transform: scale(1); } }
+
+.aufnahme-leiste {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 26; bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  display: flex; align-items: center; gap: 10px; width: min(92vw, 520px); min-height: 48px; padding: 0 16px; border: 0; border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); color: var(--ink); font: inherit; font-size: 15px; cursor: pointer;
+}
+.aufnahme-leiste .av-punkt { justify-self: auto; }
+.aufnahme-leiste > svg { margin-left: auto; color: var(--muted); }
+
+.aufnahme-sp .sp-kopf { display: flex; justify-content: space-around; gap: 8px; padding: 10px 0; border-block: 1px solid var(--line); }
+.sp-kopf div { display: grid; justify-items: center; }
+.sp-kopf b { font-size: 22px; }
+.linkbtn.fett { color: var(--accent); text-decoration: none; font-size: 17px; }
+.aufnahme-sp > .row .linkbtn:not(.fett) { text-decoration: none; color: var(--accent); font-weight: 500; font-size: 17px; }
+.btn.danger-text { color: var(--crit); }
+.rpe { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: none; }
+.rpe::-webkit-slider-runnable-track { height: 8px; border-radius: 999px; background: linear-gradient(90deg, var(--good), var(--warn) 55%, var(--crit)); }
+.rpe::-moz-range-track { height: 8px; border-radius: 999px; background: linear-gradient(90deg, var(--good), var(--warn) 55%, var(--crit)); }
+.rpe::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -10px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 0.25); }
+.rpe::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 0.25); }
+.splits { display: grid; gap: 4px; margin-top: 6px; }
+.splits > div { display: grid; grid-template-columns: 28px 1fr 48px; align-items: center; gap: 8px; font-size: 14px; }
+.splits i { display: block; height: 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 70%, transparent); }
+.splits b { text-align: right; }
+.feed-strecke { margin: 6px 0; border-radius: 12px; overflow: hidden; background: var(--surface-2); }
+@media (prefers-reduced-motion: reduce) {
+  .tab.nimmt-auf .tab-icon svg, .tab-punkt, .av-punkt, .aw-herz, .strecke-jetzt, .startknopf.klein.laeuft { animation: none; }
+  .aufnahme-voll.pausiert .av-zeit { animation: none; }
+}
+.sheet-head .linkbtn { margin-left: auto; margin-right: 8px; color: var(--accent); text-decoration: none; font-size: 16px; }

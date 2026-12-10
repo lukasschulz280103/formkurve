@@ -1,5 +1,5 @@
 // Wurzelkomponente: Ansichten, Tab-Leiste, schwebender Check-in, Meldungen.
-import { html, Component } from '../vendor/preact-htm.js';
+import { html, Component, useEffect } from '../vendor/preact-htm.js';
 import { state, useAppState, navigate, update } from './state.js';
 import { Icon } from './icons.js';
 import { Progress } from './components.js';
@@ -14,6 +14,7 @@ import { mb } from './format.js';
 import { AuthView, OnboardingView } from './auth.js';
 import { InfoSheet } from './info.js';
 import { Tour } from './tour.js';
+import { AufnahmeRahmen, aufnahmeWiederherstellen } from './aufnahmeView.js';
 
 const TABS = [
   { route: 'heute', label: 'Heute', icon: 'sun' },
@@ -32,9 +33,15 @@ const VIEWS = { heute: HomeView, logbuch: JournalView, training: TrainingView, v
 
 function TabBar({ s }) {
   return html`<nav class="tabbar" aria-label="Hauptnavigation"><div class="tabbar-inner">
-    ${TABS.map((t) => html`<button type="button" class="tab" aria-current=${s.route === t.route || (t.route === 'heute' && s.route === 'profil') ? 'page' : null} onClick=${() => navigate(t.route)}>
-      <${Icon} name=${t.icon} size=${24} />${t.label}
-    </button>`)}
+    ${TABS.map((t) => {
+      // Während einer Aufnahme stemmt die Hantel im Reiter „Training“ Gewichte
+      const nimmtAuf = t.route === 'training' && s.aufnahme && s.aufnahme.status !== 'fertig';
+      return html`<button type="button" class=${`tab${nimmtAuf ? ` nimmt-auf${s.aufnahme.status === 'pause' ? ' pausiert' : ''}` : ''}`}
+        aria-current=${s.route === t.route || (t.route === 'heute' && s.route === 'profil') ? 'page' : null} onClick=${() => navigate(t.route)}
+        aria-label=${nimmtAuf ? `${t.label}, Aufnahme ${s.aufnahme.status === 'pause' ? 'pausiert' : 'läuft'}` : null}>
+        <span class="tab-icon"><${Icon} name=${t.icon} size=${24} />${nimmtAuf ? html`<i class="tab-punkt" aria-hidden="true"></i>` : null}</span>${t.label}
+      </button>`;
+    })}
   </div></nav>`;
 }
 
@@ -88,6 +95,8 @@ export class Fehlergrenze extends Component {
 
 export function App() {
   const s = useAppState();
+  // Eine laufende Aufnahme übersteht das Schließen der App
+  useEffect(() => { if (s.repo && s.ready) aufnahmeWiederherstellen(); }, [s.repo, s.ready]);
   if (!s.ready) return html`<div class="loading">Formkurve lädt …</div>`;
   if (s.auth === 'out') return html`<div class="app"><${AuthView} /><${Overlays} s=${s} /></div>`;
   if (s.onboarding) return html`<div class="app"><${OnboardingView} /><${Overlays} s=${s} /></div>`;
@@ -96,9 +105,10 @@ export function App() {
     <div inert=${s.checkOpen} aria-hidden=${s.checkOpen ? 'true' : null}>
       <${Fehlergrenze} key=${`${s.route}/${s.sub || ''}`}><${View} /><//>
       <${TabBar} s=${s} />
-      ${s.kartenEdit ? null : html`<${CheckFab} />`}
+      ${s.kartenEdit || s.aufnahme ? null : html`<${CheckFab} />`}
     </div>
     ${s.checkOpen ? html`<${CheckSheet} />` : null}
+    <${AufnahmeRahmen} />
     <${InfoSheet} />
     ${s.tour && !s.checkOpen ? html`<${Tour} i=${s.tour.i} />` : null}
     <${Overlays} s=${s} />

@@ -1,6 +1,11 @@
 // Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
 // ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
 export const CHANGELOG = [
+  { v: '0.35.0', items: [
+    'Training direkt in der App aufnehmen: Sportart wählen, Countdown, große Stoppuhr, Distanz und Pace per GPS, Puls live vom Band oder Gurt, Runden, Pause – und danach speichern wie bei Strava mit Titel, Beschreibung und Anstrengung.',
+    'Während einer Aufnahme stemmt die Hantel im Reiter „Training“ Gewichte; verkleinert bleibt eine Leiste über den Reitern. Die Aufnahme übersteht das Schließen der App.',
+    'Jede Einheit hat jetzt Titel, Beschreibung und Anstrengung (1–10); aufgenommene zeigen Strecke, Kilometer-Abschnitte und Runden.',
+  ] },
   { v: '0.34.0', items: [
     'Anonyme Testdaten gehen nach einmaliger Zustimmung automatisch einmal am Tag ans Backend – mit groben Körperdaten (Geschlecht, Altersgruppe, Größe, Gewicht, BMI, Gerätetyp), damit sich nach Gruppen auswerten lässt. Kein Name, kein Datum, nur für den Betreiber lesbar.',
     'Startwerte aus dem Pool zuerst aus der eigenen Gruppe (Geschlecht, Jahrzehnt).',

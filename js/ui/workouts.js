@@ -13,6 +13,8 @@ import { sessionsOfDay, mergeSessions, setPatch } from '../journal/sessions.js';
 import { Icon } from './icons.js';
 import { Stepper, ZeitFeld, rund5 } from './components.js';
 import { SessionEdit, Photo, blankSession } from './sessionEdit.js';
+import { StreckeBild } from './aufnahmeView.js';
+import { polylineLesen, uhr } from '../workout/aufnahme.js';
 
 const MIN = 60000;
 /** Pulsbereich einer Zone in Schlägen, aus Ruhepuls und Maximalpuls. */
@@ -283,12 +285,13 @@ function FeedItem({ w, onOpen, onEdit, pick, picked }) {
     ${pick ? html`<label class="feed-pick"><input type="checkbox" checked=${picked} onChange=${() => pick(w)} aria-label=${`${sportLabel(w.sport || w.kind)} auswählen`} /></label>` : null}
     <div class="feed-main">
       <button type="button" class="feed-head" onClick=${() => onOpen(w)}>
-        <span><b>${sportLabel(w.sport || w.kind)}</b>${w.stress ? html` <span class="status c-warn" style="padding:1px 7px;font-size:11px">Stress</span>` : null}
+        <span>${w.titel ? html`<b>${w.titel}</b> <span class="tiny muted">${sportLabel(w.sport || w.kind)}</span>` : html`<b>${sportLabel(w.sport || w.kind)}</b>`}${w.stress ? html` <span class="status c-warn" style="padding:1px 7px;font-size:11px">Stress</span>` : null}
           ${w.merged ? html` <span class="tiny muted">${w.merged + 1} Einheiten</span>` : null}
           <span class="muted block tiny">${new Date(`${w.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })} · ${clock(w.t)} · ${w.quelle || w.src || 'Messung'}${w.edited ? ' · bearbeitet' : ''}</span></span>
         <${Icon} name="right" size=${15} />
       </button>
       <div class="feed-nums tnum">${zahlen.map((x, i) => html`<span key=${i}>${x}</span>`)}</div>
+      ${w.route ? html`<div class="feed-strecke"><${StreckeBild} punkte=${polylineLesen(w.route)} hoehe=${110} /></div>` : null}
       ${w.place ? html`<div class="feed-place tiny muted"><${Icon} name="location" size=${13} />${w.place}</div>` : null}
       ${w.note ? html`<p class="feed-note small">${w.note}</p>` : null}
       ${w.photos?.length ? html`<div class="photos">${w.photos.map((p) => html`<${Photo} key=${p.id} id=${p.id} alt=${`Bild zu ${sportLabel(w.sport || w.kind)}`} />`)}</div>` : null}
@@ -312,7 +315,7 @@ export function WorkoutsCard({ onOpen, full = false, Card }) {
     return html`<${Card} id="workouts" full=${false} title="Letzte Trainings" sub=${kopf}>
       <div class="wk-list">
         ${list.map((w) => html`<button type="button" class="wk-item" key=${w.key} onClick=${() => onOpen(w)}>
-          <span class="wk-when"><b>${sportLabel(w.sport || w.kind)}</b>${w.stress ? ' · Stress' : ''}
+          <span class="wk-when"><b>${w.titel || sportLabel(w.sport || w.kind)}</b>${w.stress ? ' · Stress' : ''}
             <span class="muted">${new Date(`${w.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })} · ${clock(w.t)}</span></span>
           <span class="wk-num tnum">
             <b>${hours(w.durMin)}</b>
@@ -543,6 +546,7 @@ const ZONE_LABEL = ZONES.map((z) => z.name);
 /** Zusammenfassung eines Trainings: Zeiten, Puls, Zonen, Schritte, Energie. */
 export function WorkoutSheet({ item, date, onClose }) {
   const ref = useRef(null);
+  const [bearbeiten, setBearbeiten] = useState(false);
   const repo = state.repo;
   const d = state.results.days.get(date);
   useEffect(() => {
@@ -567,15 +571,20 @@ export function WorkoutSheet({ item, date, onClose }) {
       <div class="sheet-grip" aria-hidden="true"></div>
       <div class="sheet-head">
         <div>
-          <span class="tiny muted">${clock(from)}–${clock(to)}${item.src ? ` · ${item.src}` : ''}</span>
-          <h2 id="wk-title">${sportLabel(item.sport || item.kind)}</h2>
+          <span class="tiny muted">${item.titel ? `${sportLabel(item.sport || item.kind)} · ` : ''}${clock(from)}–${clock(to)}${item.src ? ` · ${item.aufgenommen ? 'in Formkurve aufgenommen' : item.src}` : ''}</span>
+          <h2 id="wk-title">${item.titel || sportLabel(item.sport || item.kind)}</h2>
         </div>
+        <button type="button" class="linkbtn" onClick=${() => setBearbeiten(true)}>Bearbeiten</button>
         <button type="button" class="round" onClick=${onClose} aria-label="Schließen">
           <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" /></svg>
         </button>
       </div>
+      ${item.note ? html`<p class="small ink2" style="white-space:pre-line;margin:0">${item.note}</p>` : null}
+      ${item.route ? html`<div class="av-karte"><${StreckeBild} punkte=${polylineLesen(item.route)} hoehe=${170} /></div>` : null}
       <dl class="kv">
-        <dt>Dauer</dt><dd>${hours(item.durMin)}</dd>
+        <dt>Dauer</dt><dd>${hours(item.durMin)}${item.pausenMin ? html` <span class="muted">+ ${num(item.pausenMin)} min Pause</span>` : ''}</dd>
+        ${isNum(item.rpe) ? html`<dt>Anstrengung</dt><dd>${item.rpe} von 10</dd>` : null}
+        ${isNum(item.hoehe) && item.hoehe > 0 ? html`<dt>Höhenmeter</dt><dd>${num(item.hoehe)} m</dd>` : null}
         ${isNum(item.avgHr) ? html`<dt>Ø Puls</dt><dd>${num(item.avgHr)} bpm</dd>` : null}
         ${isNum(item.maxHr) ? html`<dt>Höchster Puls</dt><dd>${num(item.maxHr)} bpm</dd>` : null}
         ${isNum(detail.steps) ? html`<dt>Schritte</dt><dd>${num(detail.steps)}</dd>` : null}
@@ -598,6 +607,12 @@ export function WorkoutSheet({ item, date, onClose }) {
           </div>` : null))}
         </dl>
       </div>` : html`<p class="small muted">Für dieses Training liegen keine einzelnen Pulswerte vor.</p>`}
+      ${item.splits?.length ? html`<div><b class="small">Kilometer-Abschnitte</b>
+        <div class="splits">${item.splits.map((x) => html`<div key=${x.km}><span class="tnum">${x.km}</span><i style=${`width:${Math.round((Math.min(...item.splits.map((y) => y.sek)) / x.sek) * 100)}%`}></i><b class="tnum">${Math.floor(x.sek / 60)}:${String(x.sek % 60).padStart(2, '0')}</b></div>`)}</div></div>` : null}
+      ${item.runden?.length > 1 ? html`<div><b class="small">Runden</b>
+        <div class="list">${item.runden.map((r, i) => html`<div class="list-row" key=${i}><span class="t">Runde ${i + 1}</span><span class="num tnum">${uhr(r.ms)}</span>
+          <span class="d">${[r.m > 0 ? `${num(r.m / 1000, 2)} km` : null, r.avgHr ? `Ø ${r.avgHr} bpm` : null].filter(Boolean).join(' · ')}</span></div>`)}</div></div>` : null}
+      ${bearbeiten ? html`<${SessionEdit} item=${{ ...item, date: item.date || date }} onClose=${() => { setBearbeiten(false); onClose(); }} />` : null}
       <p class="tiny muted">Die Zonen rechnen nach Herzfrequenzreserve: Anteil zwischen deinem Ruhepuls (${num(detail.rhr)} bpm) und deinem geschätzten Maximalpuls (${num(detail.hrMax)} bpm) aus den Körperdaten.</p>
     </section>
   </div>`;

@@ -56,6 +56,8 @@ export const state = {
   sub: null, // Unterseite im Reiter „Profil“ oder null für die Übersicht
   checkOpen: false, // Check-in als Blatt über dem aktuellen Reiter
   kartenEdit: false, // Karten auf „Heute“ im Bearbeiten-Modus (langes Drücken)
+  aufnahme: null, // laufende Trainingsaufnahme { status, sport, id } (ui/aufnahmeView.js)
+  aufnahmeBlatt: null, // 'start' | 'voll' | 'speichern' | null
   date: todayKey(),
   today: todayKey(),
   homeView: 'day', // „Heute“ als Tagesansicht oder Monatskalender
