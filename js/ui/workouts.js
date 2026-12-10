@@ -14,6 +14,7 @@ import { Icon } from './icons.js';
 import { Stepper, ZeitFeld, rund5 } from './components.js';
 import { SessionEdit, Photo, blankSession } from './sessionEdit.js';
 import { StreckeBild } from './aufnahmeView.js';
+import { Karte } from './karte.js';
 import { polylineLesen, uhr } from '../workout/aufnahme.js';
 
 const MIN = 60000;
@@ -580,7 +581,7 @@ export function WorkoutSheet({ item, date, onClose }) {
         </button>
       </div>
       ${item.note ? html`<p class="small ink2" style="white-space:pre-line;margin:0">${item.note}</p>` : null}
-      ${item.route ? html`<div class="av-karte"><${StreckeBild} punkte=${polylineLesen(item.route)} hoehe=${170} /></div>` : null}
+      ${item.route ? html`<div class="av-karte"><${Karte} punkte=${polylineLesen(item.route)} hoehe=${220} ersatz=${html`<${StreckeBild} punkte=${polylineLesen(item.route)} hoehe=${170} />`} /></div>` : null}
       <dl class="kv">
         <dt>Dauer</dt><dd>${hours(item.durMin)}${item.pausenMin ? html` <span class="muted">+ ${num(item.pausenMin)} min Pause</span>` : ''}</dd>
         ${isNum(item.rpe) ? html`<dt>Anstrengung</dt><dd>${item.rpe} von 10</dd>` : null}

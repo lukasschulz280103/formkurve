@@ -7,7 +7,7 @@
 // aus Zeitstempeln gerechnet, nie mitgezählt.
 //
 //   { v, id, sport, start, pausen: [{ von, bis }], status: 'laeuft'|'pause',
-//     gps: true|false, punkte: [{ t, lat, lon, acc, alt }], puls: [{ t, v }],
+//     gps: true|false, punkte: [{ t, lat, lon, acc, alt }], roh (letzter GPS-Rohwert), puls: [{ t, v }],
 //     runden: [t], pulsQuelle }
 import { coarseKind, SPORT } from '../model/sports.js';
 
@@ -24,7 +24,7 @@ export const alsKmh = (sport) => ['radfahren', 'ski', 'rudern'].includes(sport);
 /** Höchstgeschwindigkeit, darüber ist ein GPS-Punkt ein Sprung (m/s). */
 const MAX_MS = (sport) => (alsKmh(sport) ? 30 : 12);
 /** Ungenaue GPS-Punkte fallen weg (Meter). */
-export const MAX_GENAUIGKEIT = 35;
+export const MAX_GENAUIGKEIT = 30;
 
 export function neueAufnahme({ sport, gps = mitStrecke(sport), jetzt = Date.now() }) {
   return {
@@ -84,24 +84,79 @@ export function meter(a, b) {
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
 }
 
+/** Unter dieser Geschwindigkeit laut GPS (Doppler) steht man (m/s). */
+export const STILL_MS = 0.6;
+/** Mindestschritt zwischen zwei gespeicherten Punkten (m). */
+export const MIN_SCHRITT = 5;
+
+/** Rohwerte der letzten Sekunden, aus denen der Mittelpunkt gebildet wird. */
+const FENSTER_MS = 20000;
+const FENSTER_N = 5;
+
 /**
- * GPS-Punkt aufnehmen, wenn er taugt: genau genug, kein Sprung, nicht in einer Pause,
- * und mindestens drei Meter oder fünf Sekunden nach dem letzten.
+ * GPS-Punkt aufnehmen, wenn er taugt. Am Schreibtisch „wandert“ die Position um 5 bis 50 m,
+ * obwohl sich nichts bewegt. Deshalb:
+ *   - zu ungenaue Werte (> MAX_GENAUIGKEIT) fallen weg,
+ *   - meldet das GPS selbst Ruhe (Doppler-Geschwindigkeit < STILL_MS), zählt nichts,
+ *   - meldet es Bewegung, zählt der Punkt ab MIN_SCHRITT Abstand,
+ *   - ohne Geschwindigkeit (manche Browser) zählt der **Mittelpunkt der letzten Werte**
+ *     (ohne den größten Ausreißer),
+ *     und nur, wenn er deutlich weiter weg ist als die Ungenauigkeit – viermal hintereinander.
+ *     Rauschen mittelt sich so heraus, echte Bewegung nicht.
+ * Strecke geht dabei nicht verloren: gemessen wird immer vom letzten gespeicherten Punkt.
  */
 export function punktDazu(a, p) {
   if (!a?.gps || a.status !== 'laeuft' || !isNum(p.lat) || !isNum(p.lon)) return a;
   if (isNum(p.acc) && p.acc > MAX_GENAUIGKEIT) return a;
+  const roh = { t: p.t, lat: p.lat, lon: p.lon, acc: isNum(p.acc) ? p.acc : 15, v: isNum(p.speed) ? p.speed : null };
+  const fenster = [...(a.fenster || []), roh].filter((x) => p.t - x.t <= FENSTER_MS).slice(-FENSTER_N);
+  const neu = { ...a, fenster };
+  const punkt = (x) => {
+    const q = { t: p.t, lat: Math.round(x.lat * 1e6) / 1e6, lon: Math.round(x.lon * 1e6) / 1e6 };
+    if (isNum(p.acc)) q.acc = Math.round(p.acc);
+    if (isNum(p.alt)) q.alt = Math.round(p.alt);
+    return q;
+  };
   const letzter = a.punkte[a.punkte.length - 1];
-  if (letzter) {
+  if (!letzter) return { ...neu, punkte: [punkt(p)], weg: 0 };
+  // Doppler: zuverlässigste Auskunft, ob man sich bewegt
+  if (isNum(p.speed) && p.speed >= 0) {
+    if (p.speed < STILL_MS) return { ...neu, weg: 0 };
+    // Bewegung erst glauben, wenn auch die vorigen zwei Werte sie gemeldet haben
+    const vorher = fenster.slice(-3, -1);
+    if (vorher.length < 2 || vorher.some((x) => !isNum(x.v) || x.v < STILL_MS)) return neu;
     const m = meter(letzter, p);
-    const s = Math.max(0.5, (p.t - letzter.t) / 1000);
-    if (m / s > MAX_MS(a.sport)) return a;
-    if (m < 3 && p.t - letzter.t < 5000) return a;
+    if (m < Math.max(MIN_SCHRITT, roh.acc)) return neu;
+    const ms = m / Math.max(0.5, (p.t - letzter.t) / 1000);
+    // Passt der Sprung nicht zur gemeldeten Geschwindigkeit, ist es Rauschen
+    if (ms > MAX_MS(a.sport) || ms > 3 * p.speed + 2) return neu;
+    return { ...neu, punkte: [...a.punkte, punkt(p)] };
   }
-  const q = { t: p.t, lat: Math.round(p.lat * 1e6) / 1e6, lon: Math.round(p.lon * 1e6) / 1e6 };
-  if (isNum(p.acc)) q.acc = Math.round(p.acc);
-  if (isNum(p.alt)) q.alt = Math.round(p.alt);
-  return { ...a, punkte: [...a.punkte, q] };
+  // Ohne Geschwindigkeit: Mittelpunkt der letzten Werte
+  if (fenster.length < 2) return neu;
+  // Mittelwert ohne den Wert, der am weitesten vom Median liegt: Rauschen mittelt sich
+  // heraus, ein einzelner Ausreißer fällt weg
+  const med = (v) => {
+    const x = [...v].sort((p1, p2) => p1 - p2);
+    const k = Math.floor(x.length / 2);
+    return x.length % 2 ? x[k] : (x[k - 1] + x[k]) / 2;
+  };
+  const m0 = { lat: med(fenster.map((x) => x.lat)), lon: med(fenster.map((x) => x.lon)) };
+  let kern = fenster;
+  if (fenster.length >= 4) {
+    const weit = fenster.reduce((best, x) => (meter(m0, x) > meter(m0, best) ? x : best), fenster[0]);
+    // nur echte Ausreißer weglassen: weiter weg als das Doppelte ihrer eigenen Ungenauigkeit
+    if (meter(m0, weit) > 2 * weit.acc) kern = fenster.filter((x) => x !== weit);
+  }
+  const mitte = { lat: kern.reduce((s1, x) => s1 + x.lat, 0) / kern.length, lon: kern.reduce((s1, x) => s1 + x.lon, 0) / kern.length };
+  const ungenau = fenster.reduce((s, x) => s + x.acc, 0) / fenster.length;
+  const m = meter(letzter, mitte);
+  const schwelle = Math.max(MIN_SCHRITT, 1.25 * ungenau);
+  if (m < schwelle) return { ...neu, weg: 0 };
+  if (m / Math.max(0.5, (p.t - letzter.t) / 1000) > MAX_MS(a.sport)) return { ...neu, weg: 0 };
+  // Mehrmals hintereinander weit genug weg – Ausreißer reichen nicht
+  if (!(a.weg >= 3)) return { ...neu, weg: (a.weg || 0) + 1 };
+  return { ...neu, punkte: [...a.punkte, punkt(mitte)], weg: 0 };
 }
 
 /** Pulswert aufnehmen: höchstens einer alle fünf Sekunden, nicht in Pausen. */
@@ -148,6 +203,9 @@ export function splits(a) {
 
 /** Aktuelles Tempo aus den letzten 60 Sekunden (m/s), null wenn zu wenig Bewegung. */
 export function tempoJetzt(a, jetzt = Date.now()) {
+  // Seit 15 Sekunden kein neuer Punkt: man steht
+  const letzter = a.punkte[a.punkte.length - 1];
+  if (!letzter || jetzt - letzter.t > 15000) return null;
   const p = a.punkte.filter((x) => x.t >= jetzt - 60000);
   if (p.length < 2) return null;
   const m = streckeM(p, a);

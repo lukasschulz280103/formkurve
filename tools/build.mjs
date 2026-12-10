@@ -41,7 +41,7 @@ writeFileSync(join(dist, 'formkurve-vorschau.html'), preview);
 // Die Dateien liegen direkt in der obersten Ebene des ZIP, ohne zusätzlichen Ordner.
 // GitHub Pages braucht index.html ganz oben im Repository, sonst kommt „404 File not found“.
 const { APP_VERSION } = await import(new URL('../js/version.js', import.meta.url));
-const include = ['index.html', 'manifest.webmanifest', 'sw.js', '.nojekyll', 'README.md', 'KURZBEFEHL.md', 'package.json', 'css', 'js', 'icons', 'test', 'tools', 'design', 'labor', 'native', 'docs'];
+const include = ['index.html', 'manifest.webmanifest', 'sw.js', '.nojekyll', 'README.md', 'KURZBEFEHL.md', 'package.json', 'css', 'js', 'icons', 'karte', 'test', 'tools', 'design', 'labor', 'native', 'docs'];
 const files = {};
 function add(p) {
   const abs = join(root, p);
@@ -83,7 +83,8 @@ pagesFiles['index.html'] = [Buffer.from(html), { level: 9 }];
 pagesFiles['app.js'] = [Buffer.from(`${result.outputFiles[0].text}`), { level: 9 }];
 pagesFiles['sw.js'] = [Buffer.from(swPages), { level: 9 }];
 pagesFiles['css/app.css'] = [Buffer.from(css), { level: 9 }];
-for (const p of ['manifest.webmanifest', '.nojekyll', 'icons']) {
+// karte/: MapLibre GL JS, wird erst geladen, wenn eine Karte erscheint
+for (const p of ['manifest.webmanifest', '.nojekyll', 'icons', 'karte']) {
   const abs = join(root, p);
   const st = statSync(abs);
   if (st.isDirectory()) for (const f of readdirSync(abs)) pagesFiles[`${p}/${f}`] = [readFileSync(join(abs, f)), { level: 9 }];

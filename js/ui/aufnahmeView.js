@@ -10,6 +10,8 @@ import { SportPicker, zuletztSportarten } from './workouts.js';
 import { sportLabel, SPORT } from '../model/sports.js';
 import * as A from '../workout/aufnahme.js';
 import { livePuls, pulsFuerAufnahme, verbundeneLiveGeraete } from './devicesView.js';
+import { Karte, karteAn } from './karte.js';
+import { patchSettings } from './state.js';
 
 // ---------------------------------------------------------------------------
 // Steuerung: hält die Aufnahme, GPS, Puls und die Bildschirmsperre
@@ -62,7 +64,7 @@ function sensorenAn() {
       (pos) => {
         if (!aufnahme) return;
         const c = pos.coords;
-        setze(A.punktDazu(aufnahme, { t: pos.timestamp || Date.now(), lat: c.latitude, lon: c.longitude, acc: c.accuracy, alt: c.altitude }));
+        setze(A.punktDazu(aufnahme, { t: pos.timestamp || Date.now(), lat: c.latitude, lon: c.longitude, acc: c.accuracy, alt: c.altitude, speed: c.speed }));
         gpsZustand = c.accuracy <= A.MAX_GENAUIGKEIT ? 'gut' : 'schwach';
       },
       (e) => { gpsZustand = e.code === 1 ? 'verweigert' : 'suche'; },
@@ -247,6 +249,9 @@ export function AufnahmeStart({ onClose }) {
         <div class="list-row"><span class="t">Strecke mit GPS</span>
           <${Switch} id="as-gps" checked=${gps} onChange=${setGps} label="Strecke mit GPS aufzeichnen" />
           <span class="d">${gps ? 'Distanz, Tempo, Kilometer-Abschnitte und Strecke.' : 'Ohne Strecke, etwa im Studio.'}</span></div>
+        ${gps ? html`<div class="list-row"><span class="t">Karte anzeigen</span>
+          <${Switch} id="as-karte" checked=${karteAn()} onChange=${(v) => patchSettings('display.karte', v)} label="Karte anzeigen" />
+          <span class="d">Kartenbilder von OpenFreeMap (frei, ohne Konto und Cookies). Der Server sieht dabei, welchen Kartenausschnitt du lädst. Aus: nur die Linie.</span></div>` : null}
         <div class="list-row"><span class="t">Puls</span>
           <span class="num tnum">${geraete.length ? `${geraete[0].bpm || '–'} bpm` : ''}</span>
           <span class="d">${geraete.length ? `Live von ${geraete.map((g) => g.name).join(', ')}` : html`Kein Pulsgerät verbunden. <button type="button" class="linkbtn" onClick=${() => { onClose(); navigate('profil', 'geraete'); }}>Gerät verbinden</button> – sonst rechnet die App mit den Daten aus Apple Health oder vom Band, sobald sie da sind.`}</span></div>
@@ -284,7 +289,7 @@ export function AufnahmeVoll() {
       <${Wert} label="Ø Puls" klein wert=${st.avgHr ?? '–'} einheit=" bpm" />
       <${Wert} label="Aktive kcal" klein wert=${num(st.kcal)} einheit="" />
     </div>
-    ${a.gps && a.punkte.length >= 2 ? html`<div class="av-karte"><${StreckeBild} punkte=${a.punkte} hoehe=${150} live /></div>` : null}
+    ${a.gps && a.punkte.length ? html`<div class="av-karte"><${Karte} punkte=${a.punkte} hoehe=${200} live ersatz=${html`<${StreckeBild} punkte=${a.punkte} hoehe=${150} live />`} /></div>` : null}
     ${runden.length > 1 ? html`<ol class="av-runden">${runden.slice(-4).reverse().map((r) => html`<li key=${r.nr}><span>Runde ${r.nr}</span><b class="tnum">${A.uhr(r.ms)}</b>
       ${a.gps ? html`<span class="tnum">${num(r.m / 1000, 2)} km</span>` : null}${r.avgHr ? html`<span class="tnum">${r.avgHr} bpm</span>` : null}</li>`)}</ol>` : null}
     <div class="av-knoepfe">
@@ -356,7 +361,7 @@ export function AufnahmeSpeichern() {
         ${st.avgHr ? html`<div><span class="tiny muted">Ø Puls</span><b class="tnum">${st.avgHr}</b></div>` : null}
         <div><span class="tiny muted">kcal</span><b class="tnum">${num(st.kcal)}</b></div>
       </div>
-      ${a.punkte.length >= 2 ? html`<div class="av-karte"><${StreckeBild} punkte=${a.punkte} hoehe=${140} /></div>` : null}
+      ${a.punkte.length >= 2 ? html`<div class="av-karte"><${Karte} punkte=${a.punkte} hoehe=${190} ersatz=${html`<${StreckeBild} punkte=${a.punkte} hoehe=${140} />`} /></div>` : null}
       <label class="field-label">Titel <input class="field" type="text" value=${titel} onInput=${(e) => { titelGeaendert.current = true; setTitel(e.currentTarget.value); }} /></label>
       <label class="field-label">Beschreibung <textarea class="field" rows="3" placeholder="Wie lief es? Mit wem, wo, was war besonders?" value=${beschreibung} onInput=${(e) => setBeschreibung(e.currentTarget.value)}></textarea></label>
       <${SportPicker} id="sp-sport" value=${sport} onChange=${wechsel} top=${[a.sport]} />

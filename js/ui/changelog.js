@@ -1,6 +1,10 @@
 // Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
 // ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
 export const CHANGELOG = [
+  { v: '0.36.0', items: [
+    'Karte bei der Aufnahme und in der Detailansicht: freie Karten von OpenFreeMap, ohne Konto und Cookies; abschaltbar im Startblatt.',
+    'GPS wandert im Stand nicht mehr: Ruhe laut GPS-Geschwindigkeit, Mindestabstand nach Genauigkeit, Ausreißer- und Sprungfilter. Im Stand zeigt die Pace „–“.',
+  ] },
   { v: '0.35.0', items: [
     'Training direkt in der App aufnehmen: Sportart wählen, Countdown, große Stoppuhr, Distanz und Pace per GPS, Puls live vom Band oder Gurt, Runden, Pause – und danach speichern wie bei Strava mit Titel, Beschreibung und Anstrengung.',
     'Während einer Aufnahme stemmt die Hantel im Reiter „Training“ Gewichte; verkleinert bleibt eine Leiste über den Reitern. Die Aufnahme übersteht das Schließen der App.',

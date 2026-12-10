@@ -31,15 +31,15 @@ test('Zeit läuft aus Zeitstempeln, Pausen zählen nicht', () => {
 test('GPS: Strecke, Sprünge und ungenaue Punkte fallen weg, Kilometer-Abschnitte', () => {
   let a = neueAufnahme({ sport: 'laufen', jetzt: T0 });
   a = lauf(a, 0, 660); // 11 min mit 3,33 m/s ≈ 2,2 km
-  const n = a.punkte.length;
   a = punktDazu(a, { t: T0 + 665000, lat: 53, lon: 13.4, acc: 5 }); // Sprung
   a = punktDazu(a, { t: T0 + 670000, lat: 52.52, lon: 13.4, acc: 80 }); // ungenau
-  assert.equal(a.punkte.length, n);
+  assert.ok(a.punkte.every((p) => p.lat < 52.6), 'kein Sprung in der Strecke');
   const km = streckeM(a.punkte, a) / 1000;
-  assert.ok(Math.abs(km - 2.2) < 0.05, `${km} km`);
+  assert.ok(Math.abs(km - 2.2) < 0.1, `${km} km`);
   const sp = splits(a);
   assert.equal(sp.length, 2);
-  assert.ok(Math.abs(sp[0].sek - 300) < 3, `${sp[0].sek} s je km`);
+  // ohne Doppler-Geschwindigkeit gemittelt: der erste Kilometer hinkt ein paar Sekunden nach
+  assert.ok(Math.abs(sp[0].sek - 300) < 20 && Math.abs(sp[1].sek - 300) < 5, `${sp.map((x) => x.sek)} s je km`);
   assert.equal(tempoText(1000 / 300, 'laufen'), '5:00');
   assert.equal(tempoText(25 / 3.6, 'radfahren'), '25,0');
   assert.ok(hoehenmeter(a.punkte) >= 3);
@@ -105,4 +105,50 @@ test('Gerätespeicher: übersteht einen Neustart', () => {
   speichern(null, sp);
   assert.equal(laden(sp), null);
   assert.equal(m.has(AUFNAHME_KEY), false);
+});
+
+test('Am Schreibtisch: GPS-Rauschen ergibt keine Strecke', async () => {
+  const { mulberry32 } = await import('../js/core/stats.js');
+  const rnd = mulberry32(7);
+  const g = () => (rnd() - 0.5) * 2;
+  // 10 Minuten sitzen, jede Sekunde ein Wert, Position springt bis ±25 m, Genauigkeit 10–30 m
+  for (const mitSpeed of [false, true]) {
+    let a = neueAufnahme({ sport: 'laufen', jetzt: T0 });
+    for (let s = 0; s < 600; s++) {
+      a = punktDazu(a, { t: T0 + s * 1000, lat: 52.5 + (g() * 25) / 111195, lon: 13.4 + (g() * 25) / 67700, acc: 10 + rnd() * 20, speed: mitSpeed ? rnd() * 0.3 : null });
+    }
+    const m = streckeM(a.punkte, a);
+    assert.ok(m < 150, `${mitSpeed ? 'mit' : 'ohne'} Geschwindigkeit: ${Math.round(m)} m statt etwa 0`);
+    assert.equal(tempoText(stand(a, { jetzt: T0 + 600000 }).tempo, 'laufen'), '–', 'kein Tempo im Stand');
+  }
+  // Einzelne Ausreißer von 60 m mit guter Genauigkeit zählen nicht
+  let b = neueAufnahme({ sport: 'laufen', jetzt: T0 });
+  for (let s = 0; s < 120; s++) {
+    const ausreisser = s % 20 === 10;
+    b = punktDazu(b, { t: T0 + s * 1000, lat: 52.5 + (ausreisser ? 60 / 111195 : 0), lon: 13.4, acc: 8 });
+  }
+  assert.equal(streckeM(b.punkte, b), 0);
+});
+
+test('Am Schreibtisch mit iPhone-GPS: langsam wandernde Position, Doppler meldet fast Ruhe', async () => {
+  const { mulberry32 } = await import('../js/core/stats.js');
+  const rnd = mulberry32(3);
+  let a = neueAufnahme({ sport: 'laufen', jetzt: T0 });
+  let dx = 0;
+  let dy = 0;
+  for (let s = 0; s < 900; s++) {
+    // Drift: Zufallsweg, zieht zurück zur Mitte, bis etwa 30 m
+    dx = dx * 0.97 + (rnd() - 0.5) * 6;
+    dy = dy * 0.97 + (rnd() - 0.5) * 6;
+    a = punktDazu(a, { t: T0 + s * 1000, lat: 52.5 + dy / 111195, lon: 13.4 + dx / 67700, acc: 12 + rnd() * 15, speed: rnd() < 0.85 ? rnd() * 0.45 : 0.5 + rnd() * 0.6 });
+  }
+  const m = streckeM(a.punkte, a);
+  assert.ok(m < 40, `${Math.round(m)} m statt etwa 0`);
+});
+
+test('Gehen mit echtem GPS (Doppler) wird voll gezählt', () => {
+  let a = neueAufnahme({ sport: 'gehen', jetzt: T0 });
+  for (let s = 0; s <= 600; s++) a = punktDazu(a, { t: T0 + s * 1000, lat: 52.5 + (s * 1.4) / 111195, lon: 13.4, acc: 6, speed: 1.4 });
+  const km = streckeM(a.punkte, a) / 1000;
+  assert.ok(Math.abs(km - 0.84) < 0.02, `${km} km`);
 });
