@@ -54,6 +54,7 @@ export const state = {
   route: 'heute',
   sub: null, // Unterseite im Reiter „Profil“ oder null für die Übersicht
   checkOpen: false, // Check-in als Blatt über dem aktuellen Reiter
+  kartenEdit: false, // Karten auf „Heute“ im Bearbeiten-Modus (langes Drücken)
   date: todayKey(),
   today: todayKey(),
   homeView: 'day', // „Heute“ als Tagesansicht oder Monatskalender

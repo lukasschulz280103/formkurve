@@ -1,6 +1,11 @@
 // Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
 // ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
 export const CHANGELOG = [
+  { v: '0.32.0', items: [
+    'Karten direkt auf „Heute“ bearbeiten: lange drücken, dann am Griff verschieben, Größe antippen oder mit „–“ ausblenden – wie Widgets auf dem iPhone. Auch das Logbuch von heute lässt sich verschieben.',
+    'Stress & Tagesverlauf: statt des grauen Schlafbalkens stehen die Schlafphasen (Wach, REM, Kern, Tief) unter der Kurve. Kurven in 10-Minuten-Abschnitten statt 5, „Last je Minute“ entfällt – Last nur noch auflaufend.',
+    'Profilbild oben rechts etwas größer.',
+  ] },
   { v: '0.31.0', items: [
     'Temperatur: Die Außentemperatur der Nacht zählt nicht mehr zur Infektgefahr, die Hauttemperatur vom Band nicht mehr zu Erholung und Warnungen. Gerechnet wird nur mit gemessener Körpertemperatur (Thermometer, Apple Health) – und nur, wenn es sie gibt.',
     'Profil ist kein Reiter mehr: Profilbild oben rechts auf „Heute“, darüber der große Titel „Daily Overview“.',

@@ -19,7 +19,7 @@ export function ProfilKnopf({ klein = false }) {
   const ini = state.demo ? 'DE' : initialen(state.account?.name);
   return html`<button type="button" class=${`lt-profil${klein ? ' klein' : ''}`} aria-label="Profil, Daten und Einstellungen"
     tabIndex=${klein ? -1 : 0} aria-hidden=${klein ? 'true' : null} onClick=${() => navigate('profil')}>
-    ${ini ? html`<span>${ini}</span>` : html`<${Icon} name="user" size=${klein ? 17 : 20} />`}
+    ${ini ? html`<span>${ini}</span>` : html`<${Icon} name="user" size=${klein ? 18 : 22} />`}
   </button>`;
 }
 

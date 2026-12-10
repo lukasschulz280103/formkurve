@@ -15,7 +15,8 @@ import { caffeineText } from '../model/caffeine.js';
 import { LEVELS } from '../model/stress.js';
 import { DaySheet, DayCurve, DAY_METRICS, daySeries, HrvCurve, hrvWindow, dauer } from './dayView.js';
 import { summarize, formGap } from '../model/hints.js';
-import { cardOn, withCard, cardSize, KURZ_SIZES } from './cards.js';
+import { cardOn, withCard, cardSize, cardOrder, KURZ_SIZES } from './cards.js';
+import { KartenListe } from './bearbeiten.js';
 import { Tile } from './tiles.js';
 import { explainNight } from '../model/lifestyle.js';
 import { DetectCard, WorkoutSheet, WorkoutsCard } from './workouts.js';
@@ -715,8 +716,16 @@ export function TodayView() {
           ${d.form != null ? html`<p class="hero-text">${summarize(d, settings)}</p>`
             : html`<p class="hero-text"><b>${gap.title}.</b> ${gap.text}${gap.short === 'Nachtwerte fehlen' || gap.short === 'Vergleichswerte fehlen' ? html` <button type="button" class="linkbtn" onClick=${() => navigate('profil', 'daten')}>Die letzten Nächte prüfen</button>` : null}</p>`}
         </section>
-        ${klein('rings') ? kachel('rings') : null}
-        ${voll('rings') ? quadrat('rings', html`<section class="rings" aria-label="Tageswerte">
+        ${isToday ? html`<${ReiseKarte} /><${HealthFrage} /><${StandortFrage} />` : null}
+        <${ProfileHint} />
+        <${BackupHint} />
+        ${showEvening ? html`<section class="card row between">
+          <div class="grow"><h3>Abendcheck</h3><p class="small muted">Was heute war, in etwa 30 Sekunden. Am besten kurz vor dem Schlafen – was danach noch passiert, steht sonst nicht drin.</p></div>
+          <button class="btn primary small" onClick=${() => openCheck('evening', state.today)}>Starten</button>
+        </section>` : null}
+        <${KartenListe} ids=${cardOrder(settings).filter(vis)} inhalt=${(id) => {
+          const voll = {
+            rings: () => html`<section class="rings" aria-label="Tageswerte">
           <div class="ring-tile">
             <span class="tile-info"><${InfoButton} k="recovery" value=${d.recovery} label="Recovery" /></span>
             <${Ring} value=${d.recovery} color=${zoneClass(d.recovery, settings)} label="Recovery" />
@@ -735,35 +744,24 @@ export function TodayView() {
             <div class="ring-label">Strain${d.strainPartial ? ' heute' : ''}</div>
             <div class="ring-sub">${strainSub}</div>
           </div>
-        </section>`) : null}
-        ${isToday ? html`<${JournalToday} />` : null}
-        ${klein('periods') ? kachel('periods') : null}
-        ${voll('periods') ? quadrat('periods', html`<${FormPeriods} />`) : null}
-        ${isToday ? html`<${ReiseKarte} /><${HealthFrage} /><${StandortFrage} />` : null}
-        <${ProfileHint} />
-        <${BackupHint} />
-        ${klein('contrib') ? kachel('contrib') : null}
-        ${voll('contrib') ? quadrat('contrib', html`<${ContribCard} d=${d} contrib=${contrib} />`) : null}
-        ${klein('hints') ? kachel('hints') : null}
-        ${voll('hints') ? quadrat('hints', html`<${Inline} comp=${HintsCard} d=${d} />`) : null}
-        ${showEvening ? html`<section class="card row between">
-          <div class="grow"><h3>Abendcheck</h3><p class="small muted">Was heute war, in etwa 30 Sekunden. Am besten kurz vor dem Schlafen – was danach noch passiert, steht sonst nicht drin.</p></div>
-          <button class="btn primary small" onClick=${() => openCheck('evening', state.today)}>Starten</button>
-        </section>` : null}
-        ${klein('daily') ? kachel('daily') : null}
-        ${voll('daily') ? quadrat('daily', html`<${DailyCard} d=${d} onOpen=${setOpenDay} />`) : null}
-        ${klein('night') ? kachel('night') : null}
-        ${voll('night') ? quadrat('night', html`<${NightCard} d=${d} prev=${prev} onNight=${setOpenNight} />`) : null}
-        ${klein('sleep') && d.sleep ? kachel('sleep') : null}
-        ${voll('sleep') && d.sleep ? quadrat('sleep', html`<${SleepCard} d=${d} onNight=${setOpenNight} />`) : null}
-        ${klein('detect') ? kachel('detect') : null}
-        ${voll('detect') ? quadrat('detect', html`<${DetectCard} date=${date} />`) : null}
-        ${klein('workouts') ? kachel('workouts') : null}
-        ${voll('workouts') ? quadrat('workouts', html`<${WorkoutsCard} onOpen=${setOpenWk} Card=${Card} />`) : null}
-        ${klein('load') ? kachel('load') : null}
-        ${voll('load') ? quadrat('load', html`<${LoadCard} d=${d} date=${date} onOpen=${setOpenWk} />`) : null}
-        ${klein('environment') ? kachel('environment') : null}
-        ${voll('environment') ? quadrat('environment', html`<${Inline} comp=${Environment} date=${date} />`) : null}
+        </section>`,
+            journal: () => (isToday ? html`<${JournalToday} />` : null),
+            periods: () => html`<${FormPeriods} />`,
+            contrib: () => html`<${ContribCard} d=${d} contrib=${contrib} />`,
+            hints: () => html`<${Inline} comp=${HintsCard} d=${d} />`,
+            daily: () => html`<${DailyCard} d=${d} onOpen=${setOpenDay} />`,
+            night: () => html`<${NightCard} d=${d} prev=${prev} onNight=${setOpenNight} />`,
+            sleep: () => (d.sleep ? html`<${SleepCard} d=${d} onNight=${setOpenNight} />` : null),
+            detect: () => html`<${DetectCard} date=${date} />`,
+            workouts: () => html`<${WorkoutsCard} onOpen=${setOpenWk} Card=${Card} />`,
+            load: () => html`<${LoadCard} d=${d} date=${date} onOpen=${setOpenWk} />`,
+            environment: () => html`<${Inline} comp=${Environment} date=${date} />`,
+          }[id];
+          if (!voll) return null;
+          if (id === 'sleep' && !d.sleep) return null;
+          if (id === 'journal') return voll();
+          return KURZ_SIZES.has(gr(id)) ? kachel(id) : quadrat(id, voll());
+        }} />
       ` : null}
       ${hasAny && !d ? html`<section class="card"><p class="muted">Für diesen Tag gibt es keine Daten.</p></section>` : null}
       ${openWk ? html`<${WorkoutSheet} item=${openWk} date=${openWk.date || date} onClose=${() => setOpenWk(null)} />` : null}

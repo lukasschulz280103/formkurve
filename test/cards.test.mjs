@@ -71,3 +71,30 @@ test('Kachelgrößen lassen sich je Karte setzen', async () => {
   assert.deepEqual(SIZE_IDS, CARD_SIZES.map((x) => x.id));
   assert.ok(CARD_SIZES.every((x) => x.label && x.hint));
 });
+
+test('Reihenfolge der Karten: gespeichert, neue an gewohnter Stelle, ausgeblendete bleiben', async () => {
+  const { cardOrder, withCardOrder, HOME_CARDS, nextSize } = await import('../js/ui/cards.js');
+  const std = HOME_CARDS.map((c) => c.id);
+  assert.deepEqual(cardOrder({ display: {} }), std);
+  // Gespeichert ohne „journal“ (ältere Version): taucht vor „periods“ wieder auf
+  const alt = { display: { cardOrder: std.filter((x) => x !== 'journal').reverse() } };
+  const o = cardOrder(alt);
+  assert.equal(o.length, std.length);
+  // Sichtbar sind nur drei; ihre neue Folge ersetzt ihre Plätze, der Rest bleibt
+  const s0 = { display: {} };
+  const s1 = withCardOrder(s0, ['load', 'rings', 'sleep']);
+  const n = s1.display.cardOrder;
+  assert.equal(n.length, std.length);
+  assert.deepEqual(n.filter((x) => ['load', 'rings', 'sleep'].includes(x)), ['load', 'rings', 'sleep']);
+  assert.equal(n.indexOf('periods'), std.indexOf('periods'));
+  assert.equal(nextSize('journal', 'voll'), 'voll');
+  assert.equal(nextSize('daily', 'voll'), 'klein');
+});
+
+test('Verschieben im Bearbeiten-Modus', async () => {
+  const { verschiebe } = await import('../js/ui/bearbeiten.js');
+  assert.deepEqual(verschiebe(['a', 'b', 'c', 'd'], 'a', 'c'), ['b', 'c', 'a', 'd']);
+  assert.deepEqual(verschiebe(['a', 'b', 'c', 'd'], 'd', 'b'), ['a', 'd', 'b', 'c']);
+  const l = ['a', 'b'];
+  assert.equal(verschiebe(l, 'a', 'a'), l);
+});

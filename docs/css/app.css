@@ -251,12 +251,12 @@ a { color: inherit; }
 .lt-unter .homeswitch { margin: 0; }
 /* Profilbild oben rechts */
 .lt-profil {
-  flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
+  flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%;
   background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent)); color: #fff;
-  font-size: 14px; font-weight: 700; letter-spacing: 0.02em; cursor: pointer; transition: transform 0.15s ease;
+  font-size: 15px; font-weight: 700; letter-spacing: 0.02em; cursor: pointer; transition: transform 0.15s ease;
 }
 .lt-profil:active { transform: scale(0.92); }
-.lt-profil.klein { width: 30px; height: 30px; font-size: 12px; opacity: 0; transform: scale(0.6); pointer-events: none; transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.lt-profil.klein { width: 32px; height: 32px; font-size: 13px; opacity: 0; transform: scale(0.6); pointer-events: none; transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .lt-bar.zu .lt-profil.klein { opacity: 1; transform: none; pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) { .lt-klein, .lt-profil.klein { transition: none; } .lt-titel { transform: none !important; } }
 .datenav { display: flex; align-items: center; gap: 2px; }
@@ -1307,7 +1307,8 @@ button.card { -webkit-appearance: none; appearance: none; width: 100%; font: inh
 .live-label { font-size: 12px; margin-top: 2px; }
 
 /* Tagesverlauf: Kurve über 24 Stunden, Stressband je Stunde */
-.daychart { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "y chart" ". ticks"; gap: 2px 6px; }
+.daychart { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "y chart" ". phasen" ". ticks"; gap: 2px 6px; }
+.daychart svg.phasen { grid-area: phasen; min-height: 0 !important; margin-top: 3px; }
 .daychart .axis-y { grid-area: y; display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: var(--muted); }
 .daychart svg { grid-area: chart; width: 100%; height: 100%; overflow: visible; }
 .daychart .ticks { grid-area: ticks; display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); }
@@ -1510,3 +1511,41 @@ p.c-muted { color: var(--muted); }
 .cand-achse { display: flex; justify-content: space-between; margin-top: 2px; }
 .cand-fakten { display: flex; flex-wrap: wrap; gap: 6px; }
 .cand-fakten span { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+
+/* Karten direkt auf „Heute“ bearbeiten (langes Drücken), wie Widgets auf dem iPhone */
+.view.kacheln > .kw-klein { grid-column: span 1; }
+.kw { position: relative; min-width: 0; display: grid; -webkit-touch-callout: none; }
+.kw:empty { display: none; }
+.kw > .card, .kw > .kachel, .kw > section { min-width: 0; }
+.kw.wackelt { -webkit-user-select: none; user-select: none; animation: wackeln 0.26s ease-in-out infinite alternate; animation-delay: calc(var(--wi, 0) * -0.09s); }
+.kw.wackelt:has(> .kw-schild:only-child) { min-height: 64px; border-radius: var(--r-lg); background: var(--surface-2); }
+.kw.wackelt:has(> .kw-schild:only-child)::before { content: attr(data-label) ' – heute ohne Inhalt'; align-self: center; padding: 0 56px 0 22px; font-size: 13px; color: var(--muted); }
+.kw.zieht { animation: none; z-index: 30; filter: drop-shadow(0 14px 26px rgb(0 0 0 / 0.22)); transition: none; }
+@keyframes wackeln { from { rotate: -0.55deg; } to { rotate: 0.55deg; } }
+.kw-schild { position: absolute; inset: 0; z-index: 5; border-radius: var(--r-lg); }
+.kw-weg {
+  position: absolute; top: -8px; left: -8px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-items: center; background: color-mix(in srgb, var(--ink) 72%, var(--bg)); color: var(--bg);
+  font-size: 20px; font-weight: 700; line-height: 1; box-shadow: 0 2px 6px rgb(0 0 0 / 0.2); cursor: pointer;
+}
+.kw-groesse {
+  position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px;
+  min-height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--surface) 88%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 2px 8px rgb(0 0 0 / 0.14);
+  color: var(--ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap;
+}
+.kw-griff {
+  position: absolute; top: 6px; right: 6px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 12px;
+  display: grid; place-items: center; background: color-mix(in srgb, var(--surface) 88%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 2px 8px rgb(0 0 0 / 0.14);
+  color: var(--ink-2); cursor: grab; touch-action: none;
+}
+.kw.zieht .kw-griff { cursor: grabbing; }
+.kw-kopf { grid-column: span 2; display: flex; justify-content: center; text-align: center; }
+.kw-kopf svg { vertical-align: -2px; }
+.kw-fertig {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 40; min-width: 140px;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 8px 24px rgb(0 0 0 / 0.22);
+}
+.kw-versteckt { grid-column: span 2; }
+@media (prefers-reduced-motion: reduce) { .kw.wackelt { animation: none; outline: 2px dashed var(--line); outline-offset: 2px; } }

@@ -1,5 +1,5 @@
 // Der Tag im Verlauf: Puls, Stress, auflaufende Last, Schritte und Energie –
-// in Fenstern von fünf Minuten, mit dem Schlaf grau hinterlegt und den Trainings
+// in Fenstern von zehn Minuten, mit den Schlafphasen darunter und den Trainings
 // markiert. Geöffnet über die Karte „Tagesverlauf“ auf „Heute“.
 import { html, useState, useEffect, useRef, useMemo } from '../vendor/preact-htm.js';
 import { state } from './state.js';
@@ -11,6 +11,7 @@ import { loadSeries } from '../model/load.js';
 import { stressSeries, stressSummary, levelOf, LEVELS } from '../model/stress.js';
 import { sportLabel } from '../model/sports.js';
 import { Icon } from './icons.js';
+import { nightSegments, STAGES } from './nightView.js';
 
 const MIN = 60000;
 const clock = (ms) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -42,13 +43,12 @@ export function wischRichtung(dx, dy, ms) {
  * `woche` legt die Darstellung über sieben Tage fest, `binMin` die Abschnittslänge am Tag.
  */
 export const DAY_METRICS = [
-  { id: 'hr', label: 'Puls', unit: 'bpm', color: 'var(--accent)', fmt: (v) => num(v), art: 'spanne', binMin: 15, woche: 'spanne' },
+  { id: 'hr', label: 'Puls', unit: 'bpm', color: 'var(--accent)', fmt: (v) => num(v), art: 'spanne', binMin: 10, woche: 'spanne' },
   { id: 'stress', label: 'Stress', unit: '', color: 'var(--warn)', fmt: (v) => num(v), max: 100, art: 'linie' },
   { id: 'hrv', label: 'HRV', unit: 'ms', color: 'var(--good)', fmt: (v) => num(v, 0), art: 'punkte', woche: 'spanne' },
   { id: 'resp', label: 'Atmung', lang: 'Atemfrequenz', unit: '/min', color: '#3a86c8', fmt: (v) => num(v, 1), art: 'spanne', binMin: 20, woche: 'spanne', nurMitDaten: true },
   { id: 'spo2', label: 'SpO₂', lang: 'Blutsauerstoff', unit: '%', color: '#3a86c8', fmt: (v) => num(v, 0), deckel: 100, art: 'spanne', binMin: 20, woche: 'spanne', nurMitDaten: true },
   { id: 'kum', label: 'Last', lang: 'Last, auflaufend', unit: '', color: 'var(--good)', fmt: (v) => num(v), art: 'linie' },
-  { id: 'load', label: 'Last/min', lang: 'Last je Minute', unit: '', color: 'var(--good)', fmt: (v) => num(v, 2), art: 'linie' },
   { id: 'steps', label: 'Schritte', unit: '', color: 'var(--ink-2)', fmt: (v) => num(v), art: 'balken', binMin: 60, woche: 'balken' },
   { id: 'energy', label: 'Energie', lang: 'Aktive Energie', unit: 'kcal', color: 'var(--ink-2)', fmt: (v) => num(v), art: 'balken', binMin: 60, woche: 'balken' },
 ];
@@ -83,7 +83,10 @@ export function inAbschnitte(points, grenzen, art) {
  * Alle Reihen eines Tages auf einmal: Puls und Last aus model/load.js, Stress aus
  * model/stress.js, Schritte und Energie direkt aus den Rohdaten.
  */
-export function daySeries(date, { binMin = 5 } = {}) {
+/** Abschnittslänge der Tageskurven: zehn Minuten – feiner zappelt die Linie nur. */
+export const TAG_BIN_MIN = 10;
+
+export function daySeries(date, { binMin = TAG_BIN_MIN } = {}) {
   const repo = state.repo;
   const res = state.results;
   const d = res?.days?.get(date);
@@ -123,7 +126,7 @@ export function daySeries(date, { binMin = 5 } = {}) {
       workouts: d.workouts || null,
       baseHrv: d.base?.lnHrv ? { median: Math.exp(d.base.lnHrv.median), mad: d.base.lnHrv.mad } : null,
       rest: d.stress?.rest ?? null, // dieselbe Tagesruhe wie in der Zusammenfassung
-      p: p.stress,
+      p: { ...p.stress, binMin },
     })
     : [];
 
@@ -155,6 +158,8 @@ export function daySeries(date, { binMin = 5 } = {}) {
     steps: perHour(steps),
     energy: perHour(energy),
     sleep: d.window || null,
+    // Schlafphasen der Nacht, die in diesen Tag hineinreicht – statt eines grauen Balkens
+    phasen: d.window ? nightSegments(index, { start: d.window[0], end: d.window[1] }).map((x) => ({ ...x, t: Math.max(x.t, from) })).filter((x) => x.e > x.t) : [],
     workouts: d.workouts || [],
     summary: d.stress || null,
     day: d,
@@ -165,7 +170,7 @@ export function daySeries(date, { binMin = 5 } = {}) {
  * Mehrere Tage am Stück, etwa eine ganze Woche. Die Reihen werden aneinandergehängt;
  * die auflaufende Last beginnt an jedem Tag neu, denn sie ist ein Tageswert.
  */
-export function spanSeries(vonDate, bisDate, { binMin = 5 } = {}) {
+export function spanSeries(vonDate, bisDate, { binMin = TAG_BIN_MIN } = {}) {
   const tage = [];
   for (let d = vonDate; d <= bisDate; d = addDays(d, 1)) tage.push(d);
   const teile = tage.map((d) => daySeries(d, { binMin })).filter(Boolean);
@@ -190,6 +195,7 @@ export function spanSeries(vonDate, bisDate, { binMin = 5 } = {}) {
     energy: alles('energy'),
     sleep: null,
     schlafzeiten: teile.map((t) => t.sleep).filter(Boolean),
+    phasen: alles('phasen'),
     workouts: alles('workouts'),
     summary: null,
     day: teile[teile.length - 1].day,
@@ -205,7 +211,6 @@ function pointsOf(series, metric) {
   }
   if (metric.id === 'resp') return series.resp || [];
   if (metric.id === 'spo2') return series.spo2 || [];
-  if (metric.id === 'load') return series.last.map((b) => ({ t: b.t, v: b.load }));
   if (metric.id === 'kum') return series.last.map((b) => ({ t: b.t, v: b.kum }));
   if (metric.id === 'stress') return series.stress.map((b) => ({ t: b.t, v: b.score }));
   if (metric.id === 'hrv') return series.hrv;
@@ -318,7 +323,7 @@ export function DayCurve({ series, metric, höhe = 150, kompakt = false, onWisch
   // Breiten in echten Pixeln: das SVG ist in der Breite gestreckt, Striche mit
   // vector-effect bleiben aber pixelgenau – so werden Kapselenden rund statt oval.
   const abschnittPx = (p) => (x(p.t1) - x(p.t)) * pxJeEinheit;
-  const kapselPx = (p) => Math.max(4, Math.min(woche ? 16 : 7, abschnittPx(p) * 0.62));
+  const kapselPx = (p) => Math.max(2.5, Math.min(woche ? 16 : 7, abschnittPx(p) * 0.62));
 
   const trainings = (series.workouts || []).filter(sichtbaresTraining);
 
@@ -353,8 +358,6 @@ export function DayCurve({ series, metric, höhe = 150, kompakt = false, onWisch
     ${kompakt ? null : html`<div class="axis-y">${[hi, (hi + lo) / 2, lo].map((v, i) => html`<span key=${i}>${metric.max != null || art === 'linie' ? metric.fmt(v) : num(v, Number.isInteger(v) ? 0 : 1)}</span>`)}</div>`}
     <svg ref=${svgRef} viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" style=${`height:${H}px`}
       aria-label=${`${metric.lang || metric.label}, ${metric.fmt(minV)} bis ${metric.fmt(maxV)}`}>
-      ${(series.sleep ? [series.sleep] : series.schlafzeiten || []).map((w) => html`<rect key=${w[0]} x=${x(w[0])} y="0"
-        width=${Math.max(1, x(w[1]) - x(w[0]))} height=${H} fill="var(--ink)" fill-opacity="0.06" />`)}
       ${/* Hilfslinien wie in Apple Health: oben, Mitte, unten */ [0, 0.5, 1].map((f) => html`<line key=${f} x1="0" x2=${W} y1=${f * H} y2=${f * H}
         stroke="var(--line)" stroke-width="1" stroke-dasharray=${f === 1 ? null : '2 3'} vector-effect="non-scaling-stroke" />`)}
       ${(series.tage || []).slice(1).map((t) => html`<line key=${t} x1=${x(t)} x2=${x(t)} y1="0" y2=${H}
@@ -387,10 +390,28 @@ export function DayCurve({ series, metric, höhe = 150, kompakt = false, onWisch
       ${aktiv && art === 'linie' ? html`<path d=${`M${x(aktiv.t).toFixed(1)} ${y(aktiv.v).toFixed(1)}l0 0`} stroke=${metric.color}
           stroke-width="10" stroke-linecap="round" vector-effect="non-scaling-stroke" />` : null}
     </svg>
+    <${PhasenStreifen} phasen=${series.phasen} x=${x} W=${W} kompakt=${kompakt} />
     ${kompakt ? null : woche
       ? html`<div class="ticks tage" style=${`grid-template-columns:repeat(${series.tage.length},1fr)`}>${series.tage.map((t) => html`<span key=${t}>${wtag(t)}</span>`)}</div>`
       : html`<div class="ticks">${['0', '6', '12', '18', '24'].map((h) => html`<span key=${h}>${h}</span>`)}</div>`}
   </div>`;
+}
+
+/**
+ * Schlafphasen unter der Kurve, auf derselben Zeitachse: Wach oben, Tief unten, in den
+ * Farben der Health-App. Ersetzt den grauen Schlafbalken.
+ */
+export function PhasenStreifen({ phasen, x, W, kompakt = false }) {
+  if (!phasen?.length) return null;
+  const SPUR = kompakt ? 3 : 5;
+  const H = STAGES.length * (SPUR + 1);
+  const spur = new Map(STAGES.map((st, i) => [st.code, i]));
+  const farbe = new Map(STAGES.map((st) => [st.code, st.color]));
+  return html`<svg class="phasen" viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none" style=${`height:${H}px`}
+    role="img" aria-label="Schlafphasen: Wach, REM, Kern, Tief">
+    ${phasen.map((p) => html`<rect key=${p.t} x=${x(p.t).toFixed(1)} y=${(spur.get(p.v) ?? 2) * (SPUR + 1)}
+      width=${Math.max(1.5, x(p.e) - x(p.t)).toFixed(1)} height=${SPUR} rx="1" fill=${farbe.get(p.v) || 'var(--st-core)'} />`)}
+  </svg>`;
 }
 
 /**
@@ -555,7 +576,7 @@ export function DaySheet({ date, metric = 'stress', onClose }) {
       </div>
       ${werte.length ? html`<p class="tiny muted tnum">${m.art === 'balken'
         ? `${spanne === 'woche' ? 'Woche' : 'Tag'}: ${m.fmt(werte.reduce((x, y) => x + y, 0))}${m.unit ? ` ${m.unit}` : ''}${spanne === 'woche' ? ` · Ø ${m.fmt(werte.reduce((x, y) => x + y, 0) / Math.max(1, series.teile?.length || 7))} je Tag` : ''}`
-        : `${m.fmt(Math.min(...werte))}–${m.fmt(Math.max(...werte))}${m.unit ? ` ${m.unit}` : ''}${m.id === 'kum' ? ` · Ende ${m.fmt(werte[werte.length - 1])}` : ''}`}${' · '}<span class="leg schlaf"></span>Schlaf <span class="leg training"></span>Training</p>` : null}
+        : `${m.fmt(Math.min(...werte))}–${m.fmt(Math.max(...werte))}${m.unit ? ` ${m.unit}` : ''}${m.id === 'kum' ? ` · Ende ${m.fmt(werte[werte.length - 1])}` : ''}`}${' · '}${series.phasen?.length ? html`${STAGES.map((st) => html`<span class="leg" key=${st.id} style=${`background:${st.color}`}></span>${st.label} `)}` : null}<span class="leg training"></span>Training</p>` : null}
 
       ${s ? html`
         <hr class="divider" />

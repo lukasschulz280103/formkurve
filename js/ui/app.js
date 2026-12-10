@@ -96,7 +96,7 @@ export function App() {
     <div inert=${s.checkOpen} aria-hidden=${s.checkOpen ? 'true' : null}>
       <${Fehlergrenze} key=${`${s.route}/${s.sub || ''}`}><${View} /><//>
       <${TabBar} s=${s} />
-      <${CheckFab} />
+      ${s.kartenEdit ? null : html`<${CheckFab} />`}
     </div>
     ${s.checkOpen ? html`<${CheckSheet} />` : null}
     <${InfoSheet} />

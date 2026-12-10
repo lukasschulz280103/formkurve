@@ -5,6 +5,7 @@
 
 export const HOME_CARDS = [
   { id: 'rings', label: 'Ringe: Recovery, Schlaf, Belastung', needs: [], hint: 'Die drei Ringe unter der Tagesform.' },
+  { id: 'journal', label: 'Logbuch heute', needs: [], hint: 'Wasser, Koffein, Glück, Sport und Arbeit von heute mit Schnelleingabe.', nurVoll: true },
   { id: 'periods', label: 'Tagesform im Schnitt', needs: [], hint: 'Säulen je Woche oder Monat.' },
   { id: 'contrib', label: 'Was deine Recovery bewegt', needs: [], hint: 'Anteile von HRV, Puls, Schlaf und Gefühl.' },
   { id: 'hints', label: 'Hinweise des Tages', needs: [], hint: 'Kurze Beobachtungen zum Tag.' },
@@ -65,4 +66,42 @@ export function emptyCards(report) {
   if (!report?.rows?.length) return [];
   const ok = new Set(report.rows.filter((r) => r.status === 'ok' || r.status === 'partial').map((r) => r.type));
   return HOME_CARDS.filter((c) => c.needs.length && !c.needs.some((t) => ok.has(t))).map((c) => c.id);
+}
+
+/** Größen, die eine Karte annehmen kann; manche Karten gibt es nur in voller Breite. */
+export function sizesOf(id) {
+  return CARD[id]?.nurVoll ? ['voll'] : SIZE_IDS;
+}
+
+/** Nächste Größe beim Tippen auf den Größenknopf im Bearbeiten-Modus. */
+export function nextSize(id, current) {
+  const list = sizesOf(id);
+  const i = list.indexOf(current);
+  return list[(i + 1) % list.length];
+}
+
+/**
+ * Reihenfolge der Karten. Gespeichert in display.cardOrder; Karten, die dort fehlen
+ * (etwa neue einer späteren Version), stehen an ihrer gewohnten Stelle.
+ */
+export function cardOrder(settings) {
+  const saved = (settings?.display?.cardOrder || []).filter((id) => CARD[id]);
+  const out = [...new Set(saved)];
+  HOME_CARDS.forEach((c, i) => {
+    if (out.includes(c.id)) return;
+    // vor die erste Karte setzen, die im Standard nach ihr kommt
+    const nach = HOME_CARDS.slice(i + 1).map((x) => x.id).find((id) => out.includes(id));
+    if (nach) out.splice(out.indexOf(nach), 0, c.id);
+    else out.push(c.id);
+  });
+  return out;
+}
+
+/** Neue Reihenfolge der sichtbaren Karten übernehmen; ausgeblendete behalten ihren Platz. */
+export function withCardOrder(settings, visible) {
+  const alt = cardOrder(settings);
+  const vis = new Set(visible);
+  const it = visible[Symbol.iterator]();
+  const neu = alt.map((id) => (vis.has(id) ? it.next().value : id));
+  return { ...settings, display: { ...settings.display, cardOrder: neu } };
 }

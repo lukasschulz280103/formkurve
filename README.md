@@ -2,7 +2,7 @@
 
 Persönliche Tagesform, Recovery, Schlaf und Strain aus den Daten deines Amazfit Helio Strap, dazu ein kurzer Morgen- und Abendcheck, ein Logbuch für Wasser, Koffein, Glück, Sport, Arbeitszeit und Tagebuch und eine Analyse, welche Gewohnheiten und Umweltfaktoren deine Werte bewegen. Eine Web-App: Jedes Konto besteht aus Name und PIN und liegt verschlüsselt auf dem Gerät. Wer will, verbindet es mit einem Online-Konto (E-Mail und Passwort) und nutzt es auf mehreren Geräten gleichzeitig; die Daten werden vorher auf dem Gerät verschlüsselt. Freunde nutzen denselben Link und legen ihr eigenes Konto an.
 
-Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.31.0.
+Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.32.0.
 
 ## Auf GitHub Pages bringen (kostenlos)
 
@@ -59,7 +59,7 @@ Die Build-Ausgabe nennt es beim Namen („geändert gegenüber dem letzten Build
 
 **Eine Datei ersetzen:** im Repository auf `app.js` klicken → Stift (**Edit**) nur zum Ansehen; besser **Add file → Upload files** und die neue `app.js` hineinziehen, **Commit changes**. Gleicher Name heißt ersetzen.
 
-Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.31.0 aktualisiert".
+Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.32.0 aktualisiert".
 
 **Vollständig einspielen** (bei größeren Updates oder wenn etwas nicht stimmt):
 
@@ -212,6 +212,8 @@ Beim ersten Öffnen führt ein Rundgang in achtzehn Schritten durch die App: Tag
 | **Schiefer** | das ruhige Nachtblau der ersten Versionen |
 
 Semantische Farben bleiben in beiden Varianten gleich: Grün heißt gut, Gelb Vorsicht, Rot kritisch.
+
+**Direkt auf „Heute“ bearbeiten** (`js/ui/bearbeiten.js`): lange auf eine Karte drücken (gut eine halbe Sekunde) – alle Karten wackeln wie Widgets auf dem iPhone. Am Griff oben rechts ziehen verschiebt eine Karte (die anderen gleiten zur Seite, am Bildschirmrand blättert es mit), der Knopf unten schaltet die Größe klein → mittel → groß → voll weiter, „–“ blendet aus (mit „Rückgängig“). Ausgeblendete Karten stehen darunter zum Wiedereinblenden; „Fertig“ oder Escape beendet. Die Reihenfolge liegt in `display.cardOrder`; neue Karten künftiger Versionen erscheinen an ihrer gewohnten Stelle. Funktioniert im Browser, als Web-App und in der App gleich. Auch das Logbuch von heute ist jetzt eine verschiebbare Karte (nur in voller Breite).
 
 **Profil → Einstellungen → Karten auf „Heute“:** acht Karten lassen sich einzeln abschalten – Ringe, Tagesform im Schnitt, Was deine Recovery bewegt, Hinweise, Letzte Nacht, Schlaf, Belastung und Umwelt. Die Tagesform selbst und die Karten für Import, Check-in und Frühwarnungen bleiben immer.
 

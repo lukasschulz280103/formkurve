@@ -16,7 +16,7 @@ import { dataReport, rejectText } from '../model/coverage.js';
 import { TimeChart } from './charts.js';
 import { isNum, mean } from '../core/stats.js';
 import { addDays, todayKey } from '../core/time.js';
-import { HOME_CARDS, CARD_SIZES, cardOn, withCard, cardSize, withCardSize, emptyCards } from './cards.js';
+import { HOME_CARDS, CARD_SIZES, cardOn, withCard, cardSize, withCardSize, emptyCards, sizesOf } from './cards.js';
 import { PARAMS, DEFAULTS, getPath, setPath, hrMaxOf, clone, ageOf, bmiOf } from '../core/config.js';
 import { searchPlace, ATTRIBUTION } from '../context/weather.js';
 import { buildBackupZip, readBackup, backupSummary } from '../data/backup.js';
@@ -426,7 +426,7 @@ function HomeCards() {
   };
   return html`<section class="card" aria-labelledby="h-cards">
     <div class="card-head"><h2 id="h-cards">Karten auf „Heute“</h2></div>
-    <p class="small ink2" style="margin-bottom:8px">Was du nicht brauchst, blendest du hier aus. Mit der Größe bestimmst du, wie viel Platz eine Karte bekommt: <b>klein</b> ist ein Quadrat über die halbe Breite und zeigt nur den wichtigsten Wert, <b>mittel</b> dasselbe über die ganze Breite, <b>groß</b> ein Quadrat über die ganze Breite, <b>voll</b> die gewohnte Karte. Zwei kleine Kacheln stehen nebeneinander. Die Tagesform und die Karten für Import, Check-in und Frühwarnungen bleiben immer.</p>
+    <p class="small ink2" style="margin-bottom:8px"><b>Schneller direkt auf „Heute“:</b> lange auf eine Karte drücken, dann verschieben, Größe ändern oder ausblenden. Was du nicht brauchst, blendest du hier aus. Mit der Größe bestimmst du, wie viel Platz eine Karte bekommt: <b>klein</b> ist ein Quadrat über die halbe Breite und zeigt nur den wichtigsten Wert, <b>mittel</b> dasselbe über die ganze Breite, <b>groß</b> ein Quadrat über die ganze Breite, <b>voll</b> die gewohnte Karte. Zwei kleine Kacheln stehen nebeneinander. Die Tagesform und die Karten für Import, Check-in und Frühwarnungen bleiben immer.</p>
     ${offen.length ? html`<div class="banner" style="margin-bottom:10px">
       <${Icon} name="info" size=${18} />
       <div class="grow stack-s">
@@ -439,7 +439,7 @@ function HomeCards() {
         <span class="t">${c.label}</span>
         <${Switch} id=${`card-${c.id}`} label=${c.label} checked=${cardOn(s, c.id)} onChange=${(v) => saveSettings(withCard(s, c.id, v))} />
         <span class="d">${c.hint}${leer.has(c.id) ? ' · Zurzeit ohne Daten.' : ''}</span>
-        ${cardOn(s, c.id) ? html`<div class="sizepick" role="group" aria-label=${`Größe von „${c.label}“`}>
+        ${cardOn(s, c.id) && sizesOf(c.id).length > 1 ? html`<div class="sizepick" role="group" aria-label=${`Größe von „${c.label}“`}>
           ${CARD_SIZES.map((g) => html`<button type="button" key=${g.id}
             class=${`chip tiny${cardSize(s, c.id) === g.id ? ' on' : ''}`}
             aria-pressed=${cardSize(s, c.id) === g.id ? 'true' : 'false'} title=${g.hint}
