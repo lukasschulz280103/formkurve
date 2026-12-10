@@ -198,7 +198,11 @@ export function fitSchlaf(rows, prior) {
 /** Startwerte: Durchschnitt aus dem anonymen Pool, sonst die Werte aus der Konfiguration. */
 export function vorwerte(settings, pool = null) {
   const m = settings.model;
-  const k = pool?.kalib || {};
+  // Zuerst die eigene Gruppe (Geschlecht, Jahrzehnt), dann alle
+  const gruppe = kalibGruppe(settings);
+  const g = (gruppe && pool?.kalibGruppen?.[gruppe]) || {};
+  const alle = pool?.kalib || {};
+  const k = Object.fromEntries(['spread', 'offset', 'k', 'sleepBase'].map((x) => [x, isNum(g[x]) ? g[x] : alle[x]]));
   return {
     spread: isNum(k.spread) ? k.spread : m.recovery.spread,
     offset: isNum(k.offset) ? k.offset : (m.recovery.offset ?? 0),
@@ -263,8 +267,8 @@ export function wesentlichAnders(alt, neu) {
     || Boolean(alt.schlaf?.genug) !== Boolean(neu.schlaf?.genug);
 }
 
-/** Anonymer Beitrag zum Pool: nur die gelernten Werte, grob gerundet. */
-export function kalibBeitrag(k) {
+/** Anonymer Beitrag zum Pool: nur die gelernten Werte, grob gerundet, dazu die Gruppe. */
+export function kalibBeitrag(k, gruppe = null) {
   if (!k || k.v !== KALIB_VERSION) return null;
   const out = {};
   if (k.recovery?.genug) {
@@ -273,5 +277,74 @@ export function kalibBeitrag(k) {
   }
   if (k.strain?.genug) out.k = Math.round(k.strain.roh.k / 25) * 25;
   if (k.schlaf?.genug) out.sleepBase = Math.round(k.schlaf.roh.sleepBase * 4) / 4;
-  return Object.keys(out).length ? out : null;
+  if (!Object.keys(out).length) return null;
+  if (gruppe) out.gruppe = gruppe;
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Anonyme Testdaten fürs Backend: automatisch, mit grober Demografie
+
+/** Geräteklasse aus einem Quellnamen – nie der Name selbst („iPhone von Lukas“). */
+export function geraeteKlasse(name) {
+  const n = String(name || '').toLowerCase();
+  if (/helio strap|helio/.test(n)) return 'Amazfit Helio';
+  if (/zepp|amazfit/.test(n)) return 'Amazfit';
+  if (/apple watch|watch/.test(n)) return 'Apple Watch';
+  if (/garmin|forerunner|fenix|venu/.test(n)) return 'Garmin';
+  if (/polar/.test(n)) return 'Polar';
+  if (/whoop/.test(n)) return 'Whoop';
+  if (/oura/.test(n)) return 'Oura';
+  if (/fitbit|pixel watch/.test(n)) return 'Fitbit/Google';
+  if (/samsung|galaxy/.test(n)) return 'Samsung';
+  if (/iphone/.test(n)) return 'iPhone';
+  return n ? 'andere' : null;
+}
+
+/**
+ * Körperdaten in groben Stufen: Alter in 5-Jahres-Gruppen, Größe und Gewicht auf 5,
+ * BMI auf eine ganze Zahl. Genug, um nach Gruppen zu sortieren; zu grob, um jemanden zu finden.
+ */
+export function demografie(settings, { quelle = null, jetzt = new Date() } = {}) {
+  const p = settings?.profile || {};
+  const alter = p.birthYear ? jetzt.getFullYear() - p.birthYear : p.age || null;
+  const bmi = p.heightCm && p.weightKg ? p.weightKg / (p.heightCm / 100) ** 2 : null;
+  const out = {
+    geschlecht: ['m', 'w', 'd'].includes(p.sex) ? p.sex : null,
+    alter: isNum(alter) && alter >= 14 && alter <= 100 ? Math.floor(alter / 5) * 5 : null,
+    groesse: isNum(p.heightCm) ? Math.round(p.heightCm / 5) * 5 : null,
+    gewicht: isNum(p.weightKg) ? Math.round(p.weightKg / 5) * 5 : null,
+    bmi: isNum(bmi) ? Math.round(bmi) : null,
+    geraet: geraeteKlasse(quelle),
+  };
+  for (const k of Object.keys(out)) if (out[k] === null) delete out[k];
+  return out;
+}
+
+/** Höchstens so viele Tage gehen mit – das letzte Jahr. */
+export const TESTDATEN_TAGE = 365;
+
+/** Das Paket, das automatisch ans Backend geht. */
+export function testdatenPaket({ results, settings, quelle = null, jetzt = new Date() }) {
+  const zeilen = anonymeZeilen(results, mitKalibrierung(settings));
+  const letzte = zeilen.slice(-TESTDATEN_TAGE);
+  const start = letzte.length ? letzte[0].i : 0;
+  // Tage neu ab 0 zählen, damit nichts auf den Beginn der Aufzeichnung schließen lässt
+  const neu = letzte.map((r) => ({ ...r, i: r.i - start }));
+  if (neu.filter((r) => isNum(r.M1) || isNum(r.A13)).length < 7) return null;
+  return {
+    format: 'formkurve-testdaten',
+    v: KALIB_VERSION,
+    monat: jetzt.toISOString().slice(0, 7),
+    demografie: demografie(settings, { quelle, jetzt }),
+    kalib: kalibBeitrag(settings.learned?.kalib),
+    zeilen: neu,
+  };
+}
+
+/** Demografische Gruppe für den Pool: Geschlecht und Jahrzehnt. */
+export function kalibGruppe(settings) {
+  const d = demografie(settings);
+  if (!d.geschlecht || !isNum(d.alter)) return null;
+  return `${d.geschlecht}|${Math.floor(d.alter / 10) * 10}`;
 }

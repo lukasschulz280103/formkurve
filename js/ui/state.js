@@ -3,7 +3,7 @@ import { useState, useEffect } from '../vendor/preact-htm.js';
 import { Repo, DB_DEMO } from '../data/repo.js';
 import { allowMemoryFallback, StorageError } from '../data/db.js';
 import { computeAll } from '../model/pipeline.js';
-import { anonymeZeilen, kalibriere, wesentlichAnders, mitKalibrierung } from '../model/kalibrierung.js';
+import { anonymeZeilen, kalibriere, wesentlichAnders, mitKalibrierung, testdatenPaket } from '../model/kalibrierung.js';
 import { computeInsights } from '../analysis/insights.js';
 import { generateDemo } from '../demo/generate.js';
 import { todayKey, addDays, diffDays, dateKey } from '../core/time.js';
@@ -109,6 +109,69 @@ function safe(fn, fallback = null) {
   }
 }
 
+// ---------- Wo man war: Seite und Scrollhöhe ----------
+//
+// Je Ansicht (Reiter, Unterseite, Tag/Monat) merkt sich die App die Scrollhöhe und stellt
+// sie beim Zurückkehren wieder her. Seite und Höhen liegen zusätzlich im Gerätespeicher,
+// damit auch nach dem Schließen der App (iOS beendet Web-Apps im Hintergrund) dieselbe
+// Seite an derselben Stelle aufgeht – statt wieder oben auf „Heute“.
+const ANSICHT_KEY = 'formkurve.ansicht';
+/** Bis zu diesem Alter wird beim Start auch die Scrollhöhe wiederhergestellt, sonst nur die Seite. */
+const HOEHE_MAX_ALTER_MS = 12 * 3600 * 1000;
+const gespeicherteAnsicht = safe(() => JSON.parse(localStorage.getItem(ANSICHT_KEY) || 'null'));
+const hoehen = new Map(gespeicherteAnsicht && Date.now() - (gespeicherteAnsicht.at || 0) < HOEHE_MAX_ALTER_MS ? Object.entries(gespeicherteAnsicht.scroll || {}) : []);
+
+export function ansichtKey(st = state) {
+  if (st.route === 'heute' && !st.sub) return `heute/${st.homeView === 'month' ? 'monat' : 'tag'}`;
+  return `${st.route}/${st.sub || ''}`;
+}
+
+function ansichtSpeichern() {
+  safe(() => localStorage.setItem(ANSICHT_KEY, JSON.stringify({
+    route: state.route, sub: state.sub, homeView: state.homeView,
+    scroll: Object.fromEntries([...hoehen].slice(-40)), at: Date.now(),
+  })));
+}
+
+/** Aktuelle Scrollhöhe der offenen Ansicht merken. */
+export function merkeHoehe() {
+  if (!state.repo || state.onboarding || state.auth === 'out') return;
+  hoehen.set(ansichtKey(), Math.round(window.scrollY || 0));
+  ansichtSpeichern();
+}
+
+let hoehenLauf = 0;
+/**
+ * Gemerkte Höhe wiederherstellen. Der Inhalt baut sich unter Umständen erst auf (Rechnung,
+ * Karten), deshalb wird bis zu zwei Sekunden gewartet, bis die Seite hoch genug ist.
+ */
+export function stelleHoeheWieder(key = ansichtKey()) {
+  if (typeof requestAnimationFrame === 'undefined' || typeof window === 'undefined') return;
+  const y = hoehen.get(key) || 0;
+  const lauf = ++hoehenLauf;
+  const start = performance.now();
+  const schritt = () => {
+    if (lauf !== hoehenLauf) return;
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    if (max >= y - 2 || performance.now() - start > 2000) {
+      window.scrollTo(0, Math.max(0, Math.min(y, max)));
+      return;
+    }
+    requestAnimationFrame(schritt);
+  };
+  requestAnimationFrame(schritt);
+}
+
+let hoehenTimer = null;
+safe(() => {
+  window.addEventListener('scroll', () => {
+    clearTimeout(hoehenTimer);
+    hoehenTimer = setTimeout(merkeHoehe, 150);
+  }, { passive: true });
+  window.addEventListener('pagehide', merkeHoehe);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') merkeHoehe(); });
+});
+
 /** Zu einem Reiter wechseln; im Reiter „Profil“ optional direkt auf eine Unterseite. Schließt ein offenes Check-in-Blatt. */
 export function navigate(route, sub = null) {
   if (LEGACY[route]) {
@@ -120,9 +183,19 @@ export function navigate(route, sub = null) {
   else if (route === 'heute') sub = HOME_PAGES.includes(sub) ? sub : null;
   else sub = null;
   const changed = state.route !== route || state.sub !== sub;
+  // Eine Ebene tiefer (Karte als Seite, Unterseite im Profil) beginnt oben;
+  // zurück oder in einen anderen Reiter geht es an die gemerkte Stelle.
+  const tiefer = changed && sub && state.route === route && !state.sub;
+  if (changed) merkeHoehe();
   if (changed || state.checkOpen) update({ route, sub, checkOpen: false });
   writeHash(true);
-  if (changed) window.scrollTo?.(0, 0);
+  if (changed) {
+    if (tiefer) {
+      hoehen.delete(ansichtKey());
+      window.scrollTo?.(0, 0);
+    } else stelleHoeheWieder();
+    ansichtSpeichern();
+  }
 }
 
 /** Schreibt die Adresse passend zur Ansicht („#profil/konto“); alte Formen wie „#daten“ werden ersetzt. */
@@ -225,15 +298,26 @@ async function requestPersistence() {
   }
 }
 
+/** Seite beim Start: aus der Adresse, sonst die zuletzt offene (iOS startet ohne Adresse neu). */
 function routeFromHash() {
-  return parseRoute(safe(() => location.hash, ''));
+  const hash = safe(() => location.hash, '');
+  if (hash && hash !== '#') return parseRoute(hash);
+  const g = gespeicherteAnsicht;
+  if (g?.route) {
+    const r = parseRoute(`#${g.sub ? `${g.route}/${g.sub}` : g.route}`);
+    return { ...r, homeViewStart: g.homeView === 'month' ? 'month' : 'day' };
+  }
+  return parseRoute('');
 }
 
 async function enterRepo(repo, patch, key = null, { run = true } = {}) {
   stopSync();
   state.repo?.close?.();
   sessionKey = key;
-  update({ repo, insights: null, insightsVersion: -1, date: todayKey(), showScoresAnyway: false, lastImport: repo.meta.lastSummary || null, ...routeFromHash(), checkOpen: false, journalDate: null, homeView: 'day', calMonth: null, sync: null, ...patch });
+  const { homeViewStart = 'day', ...start } = routeFromHash();
+  update({ repo, insights: null, insightsVersion: -1, date: todayKey(), showScoresAnyway: false, lastImport: repo.meta.lastSummary || null, ...start, checkOpen: false, journalDate: null, homeView: homeViewStart, calMonth: homeViewStart === 'month' ? monthOf(todayKey()) : null, sync: null, ...patch });
+  writeHash(true);
+  stelleHoeheWieder();
   writeHash(false);
   applyTheme();
   recompute();
@@ -301,12 +385,27 @@ export function runSync(opts) {
  * Gemeinsames Lernen: anonymen Beitrag abgeben und das Durchschnittsmodell holen.
  * Läuft im Hintergrund mit dem Abgleich mit, höchstens einmal am Tag, und scheitert leise.
  */
+/** Zustimmung zu den anonymen Testdaten speichern; bei Ja gleich das erste Mal abgeben. */
+export async function testdatenZustimmen(ja) {
+  const s = state.repo.settings;
+  await saveSettings({ ...s, pool: { ...s.pool, testdaten: Boolean(ja) } });
+  if (ja) sharePool({ force: true }).catch((e) => console.warn('Testdaten', e));
+  else if (engine?.linked) {
+    const { withdrawTestdaten } = await import('../sync/poolsync.js');
+    withdrawTestdaten({ repo: state.repo, cfg: syncConfig(), token: await engine.token(), client: engine.client }).catch(() => {});
+  }
+}
+
 export async function sharePool({ force = false } = {}) {
   if (!engine?.linked || state.demo) return null;
   const p = state.repo.settings.pool || {};
-  if (!p.share && !p.use) return null;
+  if (!p.share && !p.use && p.testdaten !== true) return null;
   const { runPool } = await import('../sync/poolsync.js');
-  const out = await runPool({ repo: state.repo, cfg: syncConfig(), token: await engine.token(), client: engine.client, force });
+  // Anonyme Testdaten nur nach Zustimmung – dann aber ohne weiteres Zutun, einmal am Tag
+  const testdaten = p.testdaten === true && state.results
+    ? testdatenPaket({ results: state.results, settings: state.repo.settings, quelle: state.repo.index.sourceOrder('hr')[0] || null })
+    : null;
+  const out = await runPool({ repo: state.repo, cfg: syncConfig(), token: await engine.token(), client: engine.client, force, testdaten });
   if (out.geholt) {
     poolModelCache = out.pool || null;
     recompute();
@@ -1127,7 +1226,10 @@ export function firstDataDay() {
 /** Zwischen Tagesansicht und Monatskalender auf „Heute“ umschalten. */
 export function setHomeView(view) {
   const month = view === 'month';
+  merkeHoehe();
   update({ homeView: month ? 'month' : 'day', calMonth: month ? monthOf(state.date) : state.calMonth });
+  stelleHoeheWieder();
+  ansichtSpeichern();
 }
 
 /** Im Kalender einen Monat vor oder zurück. */

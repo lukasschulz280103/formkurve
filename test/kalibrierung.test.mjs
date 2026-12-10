@@ -124,3 +124,60 @@ test('Spearman', () => {
   assert.equal(spearman([1, 2, 3, 4, 5], [5, 4, 3, 2, 1]), -1);
   assert.equal(spearman([1, 2], [1, 2]), null);
 });
+
+test('Testdaten-Paket: Demografie grob, kein Gerätename, keine Daten aus dem Kalender', async () => {
+  const { testdatenPaket, demografie, geraeteKlasse } = await import('../js/model/kalibrierung.js');
+  assert.equal(geraeteKlasse('iPhone von Lukas'), 'iPhone');
+  assert.equal(geraeteKlasse('Amazfit Helio Strap'), 'Amazfit Helio');
+  assert.equal(geraeteKlasse('Zepp'), 'Amazfit');
+  assert.equal(geraeteKlasse('Lukas’ Apple Watch'), 'Apple Watch');
+  const s0 = mergeSettings({ profile: { birthYear: 1993, sex: 'm', heightCm: 183, weightKg: 79.4 } });
+  assert.deepEqual(demografie(s0, { quelle: 'Zepp', jetzt: new Date(2026, 11, 10) }),
+    { geschlecht: 'm', alter: 30, groesse: 185, gewicht: 80, bmi: 24, geraet: 'Amazfit' });
+  const { res } = nutzer({ kStrain: 250 }, { days: 60, settings: s0 });
+  const paket = testdatenPaket({ results: res, settings: s0, quelle: 'iPhone von Lukas', jetzt: new Date(2026, 11, 10) });
+  assert.equal(paket.format, 'formkurve-testdaten');
+  assert.equal(paket.zeilen[0].i, 0);
+  const text = JSON.stringify(paket);
+  for (const verboten of ['Lukas', '1993', '183', '79.4']) assert.ok(!text.includes(verboten), `${verboten} darf nicht drinstehen`);
+  assert.doesNotMatch(text, /\d{4}-\d\d-\d\d/, 'kein Tagesdatum, nur der Monat der Abgabe');
+  // Zu wenige Antworten: nichts abgeben
+  assert.equal(testdatenPaket({ results: { dates: [], days: new Map() }, settings: s0 }), null);
+});
+
+test('Testdaten gehen nur mit Zustimmung ab – dann automatisch, und Widerruf löscht', async () => {
+  const { createFakeFirebase } = await import('./fake-firebase.mjs');
+  const { runPool, withdrawTestdaten } = await import('../js/sync/poolsync.js');
+  const { createClient } = await import('../js/sync/firebase.js');
+  const fb = createFakeFirebase();
+  const client = createClient(fb.cfg, { fetchImpl: fb.fetch });
+  const token = (await client.signUp('test@example.org', 'gutes-passwort-1')).idToken;
+  const paket = { v: 1, monat: '2026-12', demografie: { geschlecht: 'w', alter: 35, bmi: 22, geraet: 'Garmin' }, zeilen: [{ i: 0, rec: 50, M1: 3 }] };
+  const kv = new Map();
+  const repo = (pool) => ({ settings: { pool, learned: {} }, getKv: async (k) => kv.get(k), putKv: async (k, v) => void kv.set(k, v) });
+  const ohne = await runPool({ repo: repo({ use: false, testdaten: null }), cfg: fb.cfg, token, client, testdaten: paket });
+  assert.ok(!fb.dump().includes('forschung/testdaten'), 'ohne Zustimmung nichts');
+  assert.equal(ohne.testdaten, undefined);
+  const mit = await runPool({ repo: repo({ use: false, testdaten: true }), cfg: fb.cfg, token, client, testdaten: paket, force: true });
+  assert.equal(mit.testdaten, 1);
+  const zeilen = fb.dump().split('\n').filter((z) => z.includes('forschung/testdaten'));
+  assert.equal(zeilen.length, 1);
+  assert.ok(zeilen[0].includes('Garmin') && !zeilen[0].includes('test@example.org'));
+  // Nächster Tag: ersetzt statt verdoppelt
+  await runPool({ repo: repo({ use: false, testdaten: true }), cfg: fb.cfg, token, client, testdaten: paket, force: true });
+  assert.equal(fb.dump().split('\n').filter((z) => z.includes('forschung/testdaten')).length, 1);
+  assert.equal(await withdrawTestdaten({ repo: repo({ testdaten: false }), cfg: fb.cfg, token, client }), true);
+  assert.ok(!fb.dump().includes('forschung/testdaten'));
+});
+
+test('Pool: Startwerte zuerst aus der eigenen Gruppe (Geschlecht, Jahrzehnt)', async () => {
+  const { vorwerte } = await import('../js/model/kalibrierung.js');
+  const c = (k, gruppe) => ({ v: 1, sports: [], nicht: [], kalib: { k, gruppe } });
+  const pool = poolModel([...Array.from({ length: 5 }, () => c(150, 'w|30')), ...Array.from({ length: 5 }, () => c(350, 'm|40'))]);
+  assert.equal(pool.kalibGruppen['w|30'].k, 150);
+  assert.equal(pool.kalib.k, 250);
+  const frau = mergeSettings({ profile: { birthYear: 1991, sex: 'w' } });
+  assert.equal(vorwerte(frau, pool).k, 150);
+  const ohne = mergeSettings();
+  assert.equal(vorwerte(ohne, pool).k, 250);
+});

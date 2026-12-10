@@ -1,7 +1,7 @@
 // Ansicht "Heute": Tagesform, Recovery, Schlaf, Strain, Gründe, Vitalwerte, Umwelt, Hinweise.
 import { ReiseKarte, HealthFrage, StandortFrage } from './prompts.js';
 import { html, useState, useMemo } from '../vendor/preact-htm.js';
-import { state, update, shiftDate, navigate, openCheck, tryDemo, leaveDemo, patchSettings, saveSettings, useCurrentLocation, toast, importShortcutText, setHomeView, firstDataDay } from './state.js';
+import { state, update, shiftDate, navigate, openCheck, tryDemo, leaveDemo, patchSettings, saveSettings, useCurrentLocation, toast, importShortcutText, setHomeView, firstDataDay, testdatenZustimmen } from './state.js';
 import { Dial, Ring, StatusChip, Contributions, RangeBar, Segmented, zoneOf, zoneClass } from './components.js';
 import { PeriodChart } from './charts.js';
 import { periodAverages, periodSummary } from '../model/periods.js';
@@ -151,6 +151,24 @@ function ProfileHint() {
     <div class="row wrap">
       <button class="btn small primary" onClick=${() => navigate('profil', 'koerper')}>Körperdaten ergänzen</button>
       <button class="btn small ghost" onClick=${() => patchSettings('display.profileHintDismissed', true)}>Nicht jetzt</button>
+    </div>
+  </section>`;
+}
+
+/**
+ * Einmalige Frage: anonyme Testdaten automatisch abgeben? Danach läuft es ohne Zutun mit
+ * dem Abgleich. Gesundheitsdaten gehen nur mit ausdrücklicher Zustimmung (DSGVO Art. 9).
+ */
+function TestdatenFrage() {
+  const s = state.repo.settings;
+  if (state.demo || !state.sync?.linked || s.pool?.testdaten !== null && s.pool?.testdaten !== undefined) return null;
+  if (state.results.dates.length < 7) return null;
+  return html`<section class="card stack" aria-labelledby="td-h">
+    <h3 id="td-h">Hilfst du, die Rechnung für alle zu verbessern?</h3>
+    <p class="small ink2">Formkurve würde einmal am Tag anonym abgeben: je Tag gerundete Werte (Recovery, Last, Schlafdauer, deine 1–5-Antworten aus den Checks) und grob deine Körperdaten – Geschlecht, Alter in 5-Jahres-Gruppen, Größe und Gewicht auf 5 gerundet, Gerätetyp. Kein Name, keine E-Mail, kein Datum, keine Uhrzeit, kein Ort. Gelesen werden kann das nur vom Betreiber, nicht von anderen Nutzern. Jederzeit widerrufbar unter Profil → Einsichten.</p>
+    <div class="row wrap">
+      <button class="btn small primary" onClick=${() => testdatenZustimmen(true)}>Ja, automatisch beitragen</button>
+      <button class="btn small ghost" onClick=${() => testdatenZustimmen(false)}>Nein</button>
     </div>
   </section>`;
 }
@@ -718,6 +736,7 @@ export function TodayView() {
         </section>
         ${isToday ? html`<${ReiseKarte} /><${HealthFrage} /><${StandortFrage} />` : null}
         <${ProfileHint} />
+        <${TestdatenFrage} />
         <${BackupHint} />
         ${showEvening ? html`<section class="card row between">
           <div class="grow"><h3>Abendcheck</h3><p class="small muted">Was heute war, in etwa 30 Sekunden. Am besten kurz vor dem Schlafen – was danach noch passiert, steht sonst nicht drin.</p></div>

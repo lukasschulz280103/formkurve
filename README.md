@@ -2,7 +2,7 @@
 
 Persönliche Tagesform, Recovery, Schlaf und Strain aus den Daten deines Amazfit Helio Strap, dazu ein kurzer Morgen- und Abendcheck, ein Logbuch für Wasser, Koffein, Glück, Sport, Arbeitszeit und Tagebuch und eine Analyse, welche Gewohnheiten und Umweltfaktoren deine Werte bewegen. Eine Web-App: Jedes Konto besteht aus Name und PIN und liegt verschlüsselt auf dem Gerät. Wer will, verbindet es mit einem Online-Konto (E-Mail und Passwort) und nutzt es auf mehreren Geräten gleichzeitig; die Daten werden vorher auf dem Gerät verschlüsselt. Freunde nutzen denselben Link und legen ihr eigenes Konto an.
 
-Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.33.0.
+Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.34.0.
 
 ## Auf GitHub Pages bringen (kostenlos)
 
@@ -59,7 +59,7 @@ Die Build-Ausgabe nennt es beim Namen („geändert gegenüber dem letzten Build
 
 **Eine Datei ersetzen:** im Repository auf `app.js` klicken → Stift (**Edit**) nur zum Ansehen; besser **Add file → Upload files** und die neue `app.js` hineinziehen, **Commit changes**. Gleicher Name heißt ersetzen.
 
-Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.33.0 aktualisiert".
+Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.34.0 aktualisiert".
 
 **Vollständig einspielen** (bei größeren Updates oder wenn etwas nicht stimmt):
 
@@ -185,6 +185,8 @@ Das macht nur die Person, die die App auf GitHub betreibt. Freunde brauchen dana
 ## Aufbau der App
 
 Unten stehen vier Reiter: **Heute**, **Logbuch**, **Training** und **Verlauf**. **Profil** öffnet sich über das runde Profilbild oben rechts auf „Heute“ (Initialen des Kontos).
+
+**Wo man war, bleibt:** Je Ansicht (Reiter, Unterseite, Tag/Monat) merkt sich die App die Scrollhöhe. Zurück aus einer Karte, dem Profil oder einem anderen Reiter geht es an dieselbe Stelle; eine Ebene tiefer beginnt oben. Seite und Höhen liegen auch im Gerätespeicher – startet iOS die Web-App neu, öffnet sie dieselbe Seite an derselben Stelle (Höhe bis 12 Stunden). Nach dem Check-in bleibt man, wo man war.
 
 **Kopf wie in Apple Health** (`js/ui/kopf.js`): Jede Seite hat einen großen Titel – auf „Heute“ **Daily Overview** über der Tagesform, daneben das Profilbild, darunter Tag mit Pfeilen und Tag/Monat. Beim Hochscrollen wandert der Titel unter eine schmale Leiste, die milchig wird und ihn klein in der Mitte zeigt (Tipp darauf: nach oben); zieht man oben über den Rand, wächst der Titel leicht. Unterseiten haben oben links „‹ Profil“ bzw. „‹ Heute“. Bei „Bewegung reduzieren“ entfällt die Animation.
 
@@ -378,7 +380,10 @@ Recovery, Strain und Schlafbedarf starten mit Werten für „einen typischen Men
 - **Gerechnet wird auf anonymen Zeilen**: je Tag gerundete Zahlen, kein Datum, keine Uhrzeit. Der Recovery-Rohwert ohne den Anteil des Gefühls, damit es sich nicht selbst bestätigt.
 - **Schrumpfung und Grenzen:** wenige Daten ziehen zum Vorwert (Gewicht n/(n+30) bzw. 20 bzw. 10); Steilheit 0,8–4, Lage −1…1, k 100–600, Schlaf 6–10 h.
 - **Automatisch** (Standard): gelernte Werte gelten, die eigenen Startwerte bleiben gespeichert. Abschaltbar, „Neu lernen“ verwirft den Stand. Neu gespeichert wird nur bei wesentlicher Änderung.
-- **Anonym für alle:** „Anonyme Testdaten exportieren“ liefert eine JSON-Datei mit diesen Zeilen. `node tools/kalibrierung.mjs dateien/*.json` wertet viele davon aus und schlägt als neue Startwerte den Median vor; ohne Dateien laufen drei virtuelle Testnutzer mit bekannter Wahrheit. Mit „Lernstand anonym abgeben“ gehen zusätzlich nur die gelernten Werte grob gerundet in den Pool; ab 5 Beiträgen starten neue Nutzer mit deren Median.
+- **Anonyme Testdaten, automatisch:** Mit verbundenem Online-Konto fragt „Heute“ einmal, ob die App beitragen darf (Gesundheitsdaten nur mit ausdrücklicher Zustimmung). Bei Ja gehen einmal am Tag ohne weiteres Zutun die anonymen Zeilen des letzten Jahres (Tage ab 0 gezählt) nach `forschung/testdaten/items/<Zufallsnummer>` – mit grober Demografie als eigenen Feldern: Geschlecht, Alter in 5-Jahres-Gruppen, Größe und Gewicht auf 5, BMI ganzzahlig, Geräteklasse (nie der Gerätename). Jede Abgabe ersetzt die vorige unter neuer Nummer; Ausschalten (Profil → Einsichten) löscht sie. Die Regeln erlauben **kein Lesen** über die App.
+- **Auswerten (Betreiber):** `node tools/testdaten-holen.mjs <projectId>` lädt alle Abgaben mit dem gcloud-Zugang des Projektbesitzers nach `testdaten/`, `node tools/kalibrierung.mjs testdaten/*.json --nach alter|geschlecht|bmi|geraet --kurz` rechnet je Nutzer den Abgleich und schlägt Startwerte vor – gesamt und je Gruppe. Ohne Dateien laufen drei virtuelle Testnutzer mit bekannter Wahrheit.
+- **Pool:** Mit „Lernstand anonym abgeben“ gehen zusätzlich die gelernten Werte grob gerundet samt Gruppe (Geschlecht, Jahrzehnt) in den Pool; ab 5 Beiträgen je Gruppe starten neue Nutzer mit dem Median ihrer Gruppe, sonst mit dem aller.
+- **Firestore-Regeln ergänzen:** für die Testdaten braucht es den neuen Block `match /forschung/testdaten/items/{item}` (steht in Profil → Konto → Online-Konten einrichten bzw. `FIRESTORE_RULES` in `js/sync/config.js`).
 - **Tests** (`test/kalibrierung.test.mjs`): virtuelle Nutzer aus dem Beispielgenerator (`person: { gefuehl, kStrain, schlafBedarfH }`) – der Abgleich muss empfindliche von trägen, Lang- von Kurzschläfern unterscheiden und die Abweichung zum Gefühl um mindestens ein Drittel senken.
 
 ## Krankheitstage: was Infekten vorausgeht

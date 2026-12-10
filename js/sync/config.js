@@ -87,6 +87,13 @@ service cloud.firestore {
       allow read: if request.auth != null;
       allow create, update, delete: if request.auth != null;
     }
+    // Anonyme Testdaten zur Kalibrierung (freiwillig): schreiben und löschen ja,
+    // lesen nie über die App – nur der Betreiber in der Firebase-Konsole.
+    match /forschung/testdaten/items/{item} {
+      allow read: if false;
+      allow create, update: if request.auth != null && request.resource.data.daten.size() < 500000;
+      allow delete: if request.auth != null;
+    }
   }
 }
 `;

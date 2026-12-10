@@ -163,7 +163,8 @@ export const DEFAULTS = {
   labor: { url: '', token: '', auto: false },
   // Gemeinsames Lernen: anonyme Zusammenfassung abgeben, Durchschnittsmodell nutzen.
   // „share“ ist aus, bis der Nutzer ausdrücklich zustimmt.
-  pool: { share: false, use: true, asked: false },
+  // testdaten: null = noch nicht gefragt, true/false = Antwort (anonyme Testdaten automatisch abgeben)
+  pool: { share: false, use: true, asked: false, testdaten: null },
   // Was das Online-Konto zwischen den Geräten abgleicht. Messwerte, Logbuch, Check-ins,
   // Trainings und Einstellungen sind immer dabei; diese zwei lassen sich abschalten.
   sync: {

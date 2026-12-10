@@ -45,6 +45,8 @@ export function createFakeFirebase({ projectId = 'demo-formkurve', apiKey = 'AIz
   };
   // Die anonyme Sammlung für das gemeinsame Lernen: jeder Angemeldete darf lesen und schreiben
   const istPool = (name) => /\/documents\/pool\/beitraege(\/|$)/.test(name);
+  // Wie in den echten Regeln: Testdaten darf jeder Angemeldete schreiben, aber niemand lesen
+  const istTestdaten = (name) => /\/documents\/forschung\/testdaten(\/|$)/.test(name);
 
   function cmp(a, b) {
     if ('timestampValue' in a) return Date.parse(a.timestampValue) - Date.parse(b.timestampValue);
@@ -105,7 +107,7 @@ export function createFakeFirebase({ projectId = 'demo-formkurve', apiKey = 'AIz
         const writes = body.writes || [];
         for (const w of writes) {
           const name = w.update?.name || w.delete;
-          if (!uid || (!istPool(name) && ownerOf(name) !== uid)) return err(403, 'Missing or insufficient permissions.', 'PERMISSION_DENIED');
+          if (!uid || (!istPool(name) && !istTestdaten(name) && ownerOf(name) !== uid)) return err(403, 'Missing or insufficient permissions.', 'PERMISSION_DENIED');
           if (w.currentDocument && 'exists' in w.currentDocument && docs.has(name) !== w.currentDocument.exists) {
             return err(w.currentDocument.exists ? 404 : 409, w.currentDocument.exists ? 'NOT_FOUND: no entity to update' : 'ALREADY_EXISTS: Document already exists', w.currentDocument.exists ? 'NOT_FOUND' : 'ALREADY_EXISTS');
           }

@@ -1,6 +1,11 @@
 // Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
 // ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
 export const CHANGELOG = [
+  { v: '0.34.0', items: [
+    'Anonyme Testdaten gehen nach einmaliger Zustimmung automatisch einmal am Tag ans Backend – mit groben Körperdaten (Geschlecht, Altersgruppe, Größe, Gewicht, BMI, Gerätetyp), damit sich nach Gruppen auswerten lässt. Kein Name, kein Datum, nur für den Betreiber lesbar.',
+    'Startwerte aus dem Pool zuerst aus der eigenen Gruppe (Geschlecht, Jahrzehnt).',
+    'Die App merkt sich Seite und Scrollhöhe: zurück aus Karten, Profil, Reitern und nach dem Check-in geht es an dieselbe Stelle, auch nach einem Neustart.',
+  ] },
   { v: '0.33.0', items: [
     'Abgleich mit deinem Gefühl: Recovery, Strain und Schlafbedarf lernen aus deinen Checks, wie stark sie bei dir ausschlagen sollen, und passen sich automatisch an (Profil → Einsichten, abschaltbar).',
     'Neue Abendfrage „Wie anstrengend war der Tag körperlich?“ für den Strain; „Wie aufgewacht?“ steht im Morgencheck jetzt weiter vorn – Nächte ohne Wecker zeigen deinen echten Schlafbedarf.',

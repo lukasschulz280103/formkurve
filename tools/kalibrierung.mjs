@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // Anonyme Testdaten vieler Nutzer auswerten und bessere Startwerte vorschlagen.
 //
-//   node tools/kalibrierung.mjs testdaten/*.json
+//   node tools/kalibrierung.mjs testdaten/*.json [--nach geschlecht|alter|bmi|geraet] [--kurz]
+//
+// Die Dateien holt tools/testdaten-holen.mjs aus Firestore (automatische, anonyme Abgaben
+// der App). `--nach` teilt die Vorschläge nach Demografie auf, `--kurz` lässt die
+// Einzelausgabe je Nutzer weg.
 //
 // Jede Datei ist ein Export aus der App (Profil → Einsichten → „Anonyme Testdaten
 // exportieren“): je Tag gerundete Zahlen, kein Datum. Das Skript rechnet für jede Datei
@@ -37,16 +41,20 @@ async function virtuelle() {
     }
     const index = new RawIndex(buckets, settings.import.sourcePriority);
     const res = computeAll({ index, workouts: demo.workouts, survey: demo.survey, context: demo.context, settings, today: end });
-    return { name: `virtuell: ${name} (Wahrheit: Schlaf ${p.schlafBedarfH} h, k ${p.kStrain})`, zeilen: anonymeZeilen(res, settings) };
+    return { name: `virtuell: ${name} (Wahrheit: Schlaf ${p.schlafBedarfH} h, k ${p.kStrain})`, zeilen: anonymeZeilen(res, settings), demografie: { geschlecht: 'm', alter: 30 } };
   });
 }
 
-const dateien = process.argv.slice(2);
+const args = process.argv.slice(2);
+const nachIdx = args.indexOf('--nach');
+const nach = nachIdx >= 0 ? args[nachIdx + 1] : null;
+const kurz = args.includes('--kurz');
+const dateien = args.filter((a, i) => !a.startsWith('--') && (nachIdx < 0 || i !== nachIdx + 1));
 const nutzer = dateien.length
   ? dateien.map((f) => {
     const d = JSON.parse(readFileSync(f, 'utf8'));
     if (d.format !== 'formkurve-testdaten') throw new Error(`${f}: kein Formkurve-Testdatensatz`);
-    return { name: basename(f), zeilen: d.zeilen };
+    return { name: basename(f), zeilen: d.zeilen, demografie: d.demografie || {} };
   })
   : await virtuelle();
 
@@ -54,19 +62,40 @@ const f = (v, d = 2) => (isNum(v) ? v.toFixed(d).replace('.', ',') : '–');
 const ergebnisse = [];
 for (const u of nutzer) {
   const k = kalibriere(u.zeilen, { settings });
-  ergebnisse.push(k);
+  ergebnisse.push({ ...k, demografie: u.demografie });
+  if (kurz) continue;
   console.log(`\n${u.name}  (${u.zeilen.length} Tage)`);
   console.log(`  Recovery  ρ ${f(k.recovery.rho)}  n ${k.recovery.n}  ${k.recovery.genug ? `Steilheit ${f(k.recovery.roh.spread)} (jetzt ${settings.model.recovery.spread}), Lage ${f(k.recovery.roh.offset)} → ${urteil(k.recovery.reaktion)}` : 'zu wenig'}`);
   console.log(`  Strain    ρ ${f(k.strain.rho)}  n ${k.strain.n}  ${k.strain.genug ? `k ${k.strain.roh.k} (jetzt ${settings.model.strain.k}) → ${urteil(k.strain.reaktion)}` : 'zu wenig'}`);
   console.log(`  Schlaf    ohne Wecker ${f(k.schlaf.nat.h)} h (n ${k.schlaf.nat.n}), Knick ${f(k.schlaf.kurve.h)} h → ${k.schlaf.genug ? `${f(k.schlaf.roh.sleepBase)} h` : 'zu wenig'}`);
 }
 
-const med = (sel) => {
-  const v = ergebnisse.map(sel).filter(isNum);
+const med = (liste, sel) => {
+  const v = liste.map(sel).filter(isNum);
   return v.length ? median(v) : null;
 };
-console.log(`\nVorschlag neue Startwerte (Median über ${ergebnisse.length} Nutzer):`);
-console.log(`  model.recovery.spread  ${f(med((k) => k.recovery.genug && k.recovery.roh.spread))}   (jetzt ${settings.model.recovery.spread})`);
-console.log(`  model.recovery.offset  ${f(med((k) => k.recovery.genug && k.recovery.roh.offset))}   (jetzt ${settings.model.recovery.offset})`);
-console.log(`  model.strain.k         ${f(med((k) => k.strain.genug && k.strain.roh.k), 0)}   (jetzt ${settings.model.strain.k})`);
-console.log(`  profile.sleepNeedBase  ${f(med((k) => k.schlaf.genug && k.schlaf.roh.sleepBase))}   (jetzt ${settings.profile.sleepNeedBase})`);
+const vorschlag = (titel, liste) => {
+  console.log(`\n${titel} (Median über ${liste.length} Nutzer):`);
+  console.log(`  model.recovery.spread  ${f(med(liste, (k) => k.recovery.genug && k.recovery.roh.spread))}   (jetzt ${settings.model.recovery.spread})`);
+  console.log(`  model.recovery.offset  ${f(med(liste, (k) => k.recovery.genug && k.recovery.roh.offset))}   (jetzt ${settings.model.recovery.offset})`);
+  console.log(`  model.strain.k         ${f(med(liste, (k) => k.strain.genug && k.strain.roh.k), 0)}   (jetzt ${settings.model.strain.k})`);
+  console.log(`  profile.sleepNeedBase  ${f(med(liste, (k) => k.schlaf.genug && k.schlaf.roh.sleepBase))}   (jetzt ${settings.profile.sleepNeedBase})`);
+  console.log(`  Zusammenhang Recovery–Gefühl ρ ${f(med(liste, (k) => k.recovery.rho))}, Strain–Gefühl ρ ${f(med(liste, (k) => k.strain.rho))}`);
+};
+vorschlag('Vorschlag neue Startwerte', ergebnisse);
+if (nach) {
+  // Gruppen: BMI in Klassen, alles andere wie abgegeben
+  const gruppeVon = (d) => {
+    const v = d?.[nach];
+    if (v == null) return 'unbekannt';
+    if (nach === 'bmi') return v < 18.5 ? '< 18,5' : v < 25 ? '18,5–25' : v < 30 ? '25–30' : '≥ 30';
+    if (nach === 'alter') return `${Math.floor(v / 10) * 10}er`;
+    return String(v);
+  };
+  const gruppen = new Map();
+  for (const k of ergebnisse) {
+    const g = gruppeVon(k.demografie);
+    gruppen.set(g, [...(gruppen.get(g) || []), k]);
+  }
+  for (const [g, liste] of [...gruppen].sort()) vorschlag(`Gruppe ${nach} = ${g}`, liste);
+}

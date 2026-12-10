@@ -17,7 +17,7 @@
 //     bekommt eine neue, zufällige Nummer, die alte wird gelöscht.
 import { isNum, median } from '../core/stats.js';
 import { SPORTS } from './sports.js';
-import { kalibBeitrag } from './kalibrierung.js';
+import { kalibBeitrag, kalibGruppe } from './kalibrierung.js';
 
 export const POOL_VERSION = 1;
 
@@ -40,7 +40,7 @@ const monat = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 7);
  * Den eigenen Lernstand in einen anonymen Beitrag verwandeln.
  * Gibt null, wenn noch nichts Abgabefähiges da ist.
  */
-export function contribution(learned, { now = Date.now() } = {}) {
+export function contribution(learned, { now = Date.now(), settings = null } = {}) {
   const byId = learned?.sport?.byId || {};
   const sports = [];
   for (const s of SPORTS) {
@@ -70,7 +70,7 @@ export function contribution(learned, { now = Date.now() } = {}) {
     })
     .filter((row) => Object.keys(row).length >= 2);
   // Abgleich mit dem Gefühl: nur die gelernten Werte, grob gerundet (model/kalibrierung.js)
-  const kalib = kalibBeitrag(learned?.kalib);
+  const kalib = kalibBeitrag(learned?.kalib, settings ? kalibGruppe(settings) : null);
   if (!sports.length && nicht.length < 3 && !kalib) return null;
   const out = {
     v: POOL_VERSION,
@@ -110,14 +110,20 @@ export function poolModel(contributions, { minSources = MIN_SOURCES } = {}) {
   }
   // Gelernte Kalibrierung: Median je Wert, erst ab minSources Beiträgen
   const kalibRoh = (contributions || []).filter((c) => c && c.v === POOL_VERSION && c.kalib).map((c) => c.kalib);
-  let kalib = null;
-  if (kalibRoh.length >= minSources) {
-    kalib = { n: kalibRoh.length };
+  const mediane = (list) => {
+    const o = { n: list.length };
     for (const k of ['spread', 'offset', 'k', 'sleepBase']) {
-      const vals = kalibRoh.map((x) => x[k]).filter(isNum);
-      if (vals.length >= minSources) kalib[k] = median(vals);
+      const vals = list.map((x) => x[k]).filter(isNum);
+      if (vals.length >= minSources) o[k] = median(vals);
     }
-  }
+    return o;
+  };
+  const kalib = kalibRoh.length >= minSources ? mediane(kalibRoh) : null;
+  // Je Gruppe (Geschlecht, Jahrzehnt) nur, wenn sie selbst genug Beiträge hat
+  const kalibGruppen = {};
+  const nachGruppe = new Map();
+  for (const x of kalibRoh) if (typeof x.gruppe === 'string') nachGruppe.set(x.gruppe, [...(nachGruppe.get(x.gruppe) || []), x]);
+  for (const [g, list] of nachGruppe) if (list.length >= minSources) kalibGruppen[g] = mediane(list);
   const byId = {};
   let verworfen = 0;
   for (const [id, list] of roh) {
@@ -141,6 +147,7 @@ export function poolModel(contributions, { minSources = MIN_SOURCES } = {}) {
     nicht: beitraege >= minSources ? negativ.slice(0, 200) : [],
     verworfen,
     kalib,
+    kalibGruppen,
   };
 }
 

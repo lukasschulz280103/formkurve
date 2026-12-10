@@ -1151,7 +1151,7 @@ function Learning() {
   const gelernt = s.learned?.sport || {};
   const arten = Object.entries(gelernt.byId || {}).filter(([, v]) => (v.n || 0) > 0);
   const neg = gelernt.nicht?.length || 0;
-  const c = contribution(s.learned);
+  const c = contribution(s.learned, { settings: s });
   const info = contributionSummary(c);
   const linked = Boolean(state.sync?.linked);
 

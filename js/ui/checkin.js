@@ -277,9 +277,8 @@ export function CheckSheet() {
       await saveSurvey(date, slot, out, backfilled);
       drafts.delete(key);
       toast(slot === 'morning' ? 'Morgencheck gespeichert' : 'Abendcheck gespeichert');
-      // Nach dem Morgencheck gleich die Scores zeigen
-      if (slot === 'morning' && date === today) navigate('heute');
-      else closeCheck();
+      // Zurück dahin, wo man war – nicht auf „Heute“ springen
+      closeCheck();
     } catch (e) {
       console.error(e);
       toast('Speichern fehlgeschlagen', 'error');
