@@ -34,7 +34,8 @@ test('Katalog: Kennungen eindeutig, jede Frage hat eine Priorität, alte Fragen 
 test('Morgen: vier Kernfragen, optionale nach Wichtigkeit, Gesundheit nur bei Beschwerden', () => {
   const plan = checkPlan('morning', {}, { date: MONDAY, settings });
   assert.deepEqual(ids(plan.core), ['M1', 'M4', 'M3', 'M10']);
-  assert.deepEqual(ids(plan.optional.map((x) => x.q)).slice(0, 3), ['M2', 'M5', 'M6']);
+  // „Wie aufgewacht?“ steht weit vorn: Nächte ohne Wecker zeigen den echten Schlafbedarf
+  assert.deepEqual(ids(plan.optional.map((x) => x.q)).slice(0, 3), ['M2', 'M12', 'M5']);
   assert.ok(!plan.optional.some((x) => x.q.mod === 'health'));
   const sick = checkPlan('morning', { M10: ['hals'] }, { date: MONDAY, settings });
   assert.equal(sick.optional[0].q.id, 'G1');
@@ -47,7 +48,8 @@ test('Abend: Kernfragen mit Folgefragen direkt dahinter', () => {
   assert.deepEqual(ids(plain.core), ['A1', 'A3', 'A4', 'A7']);
   const full = checkPlan('evening', { A3: true, A4: 2, A7: true }, { date: MONDAY, settings });
   assert.deepEqual(ids(full.core), ['A1', 'A3', 'X1', 'A4', 'A4t', 'A7', 'T1', 'T13', 'T2']);
-  assert.equal(full.optional[0].q.id, 'A12');
+  assert.equal(full.optional[0].q.id, 'A13'); // Anstrengung des Tages: für den Abgleich des Strain
+  assert.equal(full.optional[1].q.id, 'A12');
   assert.ok(ids(full.optional.map((x) => x.q)).includes('X2'));
   const nic = checkPlan('evening', {}, { date: MONDAY, settings: mergeSettings({ survey: { askNicotine: true } }) });
   assert.ok(ids(nic.core).includes('X5'));

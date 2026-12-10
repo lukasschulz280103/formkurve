@@ -161,12 +161,14 @@ export function recoveryScore(z, p) {
     ['subj', z.subj, p.wSubj * subjW],
   ];
   const raw = weightedMean(items.map(([, v, w]) => [v, w]));
-  const score = 100 * sigmoid(p.spread * raw);
+  // offset verschiebt die Kurve (gelernt aus dem Gefühl), spread macht sie steiler
+  const o = isNum(p.offset) ? p.offset : 0;
+  const score = 100 * sigmoid(p.spread * raw + o);
   const parts = {};
   for (const [key, v] of items) {
     if (!isNum(v)) continue;
     const without = weightedMean(items.map(([k, vv, w]) => [k === key ? 0 : vv, w]));
-    parts[key] = score - 100 * sigmoid(p.spread * without);
+    parts[key] = score - 100 * sigmoid(p.spread * without + o);
   }
   return { score, raw, parts };
 }

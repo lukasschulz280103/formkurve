@@ -2,6 +2,7 @@
 import { MIN, HOUR, addDays, dateKey, dayStart, rangeKeys, clockMinutesCentered } from '../core/time.js';
 import { isNum, mean, median, quantile, round } from '../core/stats.js';
 import { hrMaxOf } from '../core/config.js';
+import { mitKalibrierung } from './kalibrierung.js';
 import { buildSessions, assignSleepDays } from './sleep.js';
 import {
   zScore, baselineOf, Z_FLOOR, zoneMinutes, edwardsTrimp, strainFromLoad, strengthLoad,
@@ -174,7 +175,9 @@ function dedupeWorkouts(workouts, sourceOrder) {
  * Hauptfunktion. Liefert { dates, days: Map(date -> Tageswerte) }.
  * today = lokaler Datumsschlüssel von heute.
  */
-export function computeAll({ index, workouts = [], survey = new Map(), journal = new Map(), context = new Map(), settings, today }) {
+export function computeAll({ index, workouts = [], survey = new Map(), journal = new Map(), context = new Map(), settings: gespeichert, today }) {
+  // Mit den aus dem Gefühl gelernten Werten rechnen, wenn der Abgleich an ist
+  const settings = mitKalibrierung(gespeichert);
   const m = settings.model;
   const [minD, maxD] = index.dates();
   const surveyDates = [...survey.keys()].sort();

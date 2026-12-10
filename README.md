@@ -2,7 +2,7 @@
 
 Persönliche Tagesform, Recovery, Schlaf und Strain aus den Daten deines Amazfit Helio Strap, dazu ein kurzer Morgen- und Abendcheck, ein Logbuch für Wasser, Koffein, Glück, Sport, Arbeitszeit und Tagebuch und eine Analyse, welche Gewohnheiten und Umweltfaktoren deine Werte bewegen. Eine Web-App: Jedes Konto besteht aus Name und PIN und liegt verschlüsselt auf dem Gerät. Wer will, verbindet es mit einem Online-Konto (E-Mail und Passwort) und nutzt es auf mehreren Geräten gleichzeitig; die Daten werden vorher auf dem Gerät verschlüsselt. Freunde nutzen denselben Link und legen ihr eigenes Konto an.
 
-Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.32.0.
+Grundlage ist das Konzeptdokument „Helio Strap: Score- und Umfragekonzept“. Version 0.33.0.
 
 ## Auf GitHub Pages bringen (kostenlos)
 
@@ -59,7 +59,7 @@ Die Build-Ausgabe nennt es beim Namen („geändert gegenüber dem letzten Build
 
 **Eine Datei ersetzen:** im Repository auf `app.js` klicken → Stift (**Edit**) nur zum Ansehen; besser **Add file → Upload files** und die neue `app.js` hineinziehen, **Commit changes**. Gleicher Name heißt ersetzen.
 
-Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.32.0 aktualisiert".
+Die Version steht im gebündelten Code, nicht im Service Worker. Deshalb bleibt `sw.js` von Version zu Version gleich, und die App meldet nach dem Update selbst „Auf Version 0.33.0 aktualisiert".
 
 **Vollständig einspielen** (bei größeren Updates oder wenn etwas nicht stimmt):
 
@@ -364,6 +364,22 @@ Auf „Heute“ erscheint eine Karte, wenn sich deine Werte über mehrere Tage v
 - **Temperatur:** Nur **gemessene Körpertemperatur** (Fieberthermometer, z. B. über Apple Health „Körpertemperatur“) zählt – ab 37,5 °C als Signal der Infektwarnung, im Vitalanteil der Recovery (−1 bzw. ab 38 °C −2) und in der Infektgefahr (+25 bzw. +50 Punkte). Ohne Messung bleibt Temperatur ganz draußen. Hauttemperatur vom Band und Außentemperatur der Nacht hängen an Decke und Zimmer und werden nur angezeigt.
 - **Nicht umgesetzt:** Herzrhythmusstörungen (braucht ein zertifiziertes EKG).
 - In den Beispieldaten erscheinen keine Warnungen, damit erfundene Werte niemanden beunruhigen.
+
+## Abgleich mit deinem Gefühl (Kalibrierung)
+
+Recovery, Strain und Schlafbedarf starten mit Werten für „einen typischen Menschen“. Ob sie zu dir passen, sagen die Checks (`js/model/kalibrierung.js`, Karte oben unter **Profil → Einsichten**):
+
+| Größe | Verglichen mit | Gelernt wird | Ab |
+|---|---|---|---|
+| Recovery | Morgencheck „Wie erholt fühlst du dich?“ (1–5 → 12/31/50/69/88) | Steilheit `spread` und Lage `offset` der Kurve | 14 Morgen nach eingelaufener Baseline |
+| Strain | Abendcheck „Wie anstrengend war der Tag körperlich?“ (neu, erste optionale Abendfrage) | Sättigung `k` in `100·(1−e^(−Last/k))` | 10 Abende |
+| Schlafbedarf | zweite Nacht in Folge ohne Wecker („Wie aufgewacht?“, jetzt weit vorn im Morgencheck); sonst die Schlafdauer, ab der das Morgengefühl nicht mehr besser wird | Grundbedarf | 5 solche Nächte |
+
+- **Gerechnet wird auf anonymen Zeilen**: je Tag gerundete Zahlen, kein Datum, keine Uhrzeit. Der Recovery-Rohwert ohne den Anteil des Gefühls, damit es sich nicht selbst bestätigt.
+- **Schrumpfung und Grenzen:** wenige Daten ziehen zum Vorwert (Gewicht n/(n+30) bzw. 20 bzw. 10); Steilheit 0,8–4, Lage −1…1, k 100–600, Schlaf 6–10 h.
+- **Automatisch** (Standard): gelernte Werte gelten, die eigenen Startwerte bleiben gespeichert. Abschaltbar, „Neu lernen“ verwirft den Stand. Neu gespeichert wird nur bei wesentlicher Änderung.
+- **Anonym für alle:** „Anonyme Testdaten exportieren“ liefert eine JSON-Datei mit diesen Zeilen. `node tools/kalibrierung.mjs dateien/*.json` wertet viele davon aus und schlägt als neue Startwerte den Median vor; ohne Dateien laufen drei virtuelle Testnutzer mit bekannter Wahrheit. Mit „Lernstand anonym abgeben“ gehen zusätzlich nur die gelernten Werte grob gerundet in den Pool; ab 5 Beiträgen starten neue Nutzer mit deren Median.
+- **Tests** (`test/kalibrierung.test.mjs`): virtuelle Nutzer aus dem Beispielgenerator (`person: { gefuehl, kStrain, schlafBedarfH }`) – der Abgleich muss empfindliche von trägen, Lang- von Kurzschläfern unterscheiden und die Abweichung zum Gefühl um mindestens ein Drittel senken.
 
 ## Krankheitstage: was Infekten vorausgeht
 

@@ -4,7 +4,14 @@ import { MIN, HOUR, addDays, dayStart, weekday, todayKey, minutesToHm, rangeKeys
 import { mulberry32, clamp } from '../core/stats.js';
 import { SLEEP } from '../data/normalize.js';
 
-export function generateDemo({ days = 90, endDate = todayKey(), seed = 11, nowMs = Date.now() } = {}) {
+/**
+ * `person` macht aus den Beispieldaten einen virtuellen Testnutzer mit bekannter Wahrheit
+ * (für den Abgleich in model/kalibrierung.js): wie stark sein Gefühl auf die Nachtwerte
+ * reagiert (`gefuehl`), wie viel Schlaf er wirklich braucht (`schlafBedarfH`) und ab welcher
+ * Last sich ein Tag hart anfühlt (`kStrain`, mit Antworten auf „Wie anstrengend …?“).
+ * Ohne `person` bleiben die Beispieldaten exakt wie bisher.
+ */
+export function generateDemo({ days = 90, endDate = todayKey(), seed = 11, nowMs = Date.now(), person = null } = {}) {
   const rnd = mulberry32(seed);
   const gauss = () => {
     let u = 0;
@@ -188,6 +195,8 @@ export function generateDemo({ days = 90, endDate = todayKey(), seed = 11, nowMs
     const wakeDay = weekday(d);
     const alarm = wakeDay >= 1 && wakeDay <= 5;
     let wake = alarm ? at(d, 6 * 60 + 45 + N(0, 10)) : at(d, 8 * 60 + 15 + N(0, 35));
+    // Testnutzer mit bekanntem Schlafbedarf: ohne Wecker wacht er nach genau so viel Schlaf auf
+    if (!alarm && person?.schlafBedarfH) wake = onset + person.schlafBedarfH * HOUR + N(0, 15) * MIN;
     if (!alarm && drinks >= 3) wake += 30 * MIN;
     if (wake - onset < 4.5 * HOUR) wake = onset + 4.5 * HOUR;
 
@@ -332,7 +341,9 @@ export function generateDemo({ days = 90, endDate = todayKey(), seed = 11, nowMs
     const morningOk = isToday || answerP(0.93);
     if (morningOk && n) {
       const latent = (n.lnHrv - (Math.log(44) + 0.12 * (b.i / days))) / 0.1 - (n.rhr - (58 - 3 * (b.i / days))) / 2.5;
-      a.M1 = clamp(Math.round(3 + 0.55 * latent + N(0, 0.6)), 1, 5);
+      const geschlafenH = (n.wake - n.onset) / HOUR;
+      const mangel = person?.schlafBedarfH ? Math.max(0, person.schlafBedarfH - geschlafenH) : 0;
+      a.M1 = clamp(Math.round(3 + (person?.gefuehl ?? 0.55) * latent - 0.9 * mangel + N(0, 0.6)), 1, 5);
       a.M2 = clamp(Math.round(a.M1 + N(0, 0.7)), 1, 5);
       a.M3 = prevB.training?.kind === 'kraft' ? (chance(0.6) ? 1 : 2) : prevB.training?.kind === 'hiit' ? 1 : 0;
       if (a.M3 > 0) a.M3r = [prevB.training?.kind === 'kraft' ? 'beine' : 'ganz'];
@@ -370,6 +381,10 @@ export function generateDemo({ days = 90, endDate = todayKey(), seed = 11, nowMs
       a.A5s = b.mealSize;
       a.A6 = b.hydration;
       a.A7 = Boolean(b.training);
+      if (person?.kStrain) {
+        const last = loadOf.get(d) ?? 0;
+        a.A13 = clamp(Math.round(1 + 4 * (1 - Math.exp(-last / person.kStrain)) + N(0, 0.45)), 1, 5);
+      }
       a.A8 = b.screen;
       a.A9 = b.daylight;
       const rec = [b.sauna && 'sauna', b.stretch && 'dehnen', b.meditation && 'meditation'].filter(Boolean);

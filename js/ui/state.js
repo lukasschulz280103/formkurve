@@ -3,6 +3,7 @@ import { useState, useEffect } from '../vendor/preact-htm.js';
 import { Repo, DB_DEMO } from '../data/repo.js';
 import { allowMemoryFallback, StorageError } from '../data/db.js';
 import { computeAll } from '../model/pipeline.js';
+import { anonymeZeilen, kalibriere, wesentlichAnders, mitKalibrierung } from '../model/kalibrierung.js';
 import { computeInsights } from '../analysis/insights.js';
 import { generateDemo } from '../demo/generate.js';
 import { todayKey, addDays, diffDays, dateKey } from '../core/time.js';
@@ -171,6 +172,27 @@ export function recompute() {
   const today = todayKey();
   const results = computeAll({ index: repo.index, workouts: repo.workouts, survey: repo.survey, journal: repo.journal, context: repo.context, settings: repo.settings, today });
   update({ results, version: state.version + 1, today, date: state.date > today ? today : state.date });
+  kalibrierungPruefen(results);
+}
+
+/**
+ * Abgleich mit dem Gefühl: nach jeder Rechnung prüfen, ob die gelernten Werte sich
+ * wesentlich verschoben haben. Nur dann speichern (und damit einmal neu rechnen).
+ */
+let kalibLaeuft = false;
+export function kalibrierungPruefen(results = state.results) {
+  const repo = state.repo;
+  if (!repo || !results?.dates?.length || kalibLaeuft) return;
+  try {
+    const s = repo.settings;
+    const rows = anonymeZeilen(results, mitKalibrierung(s));
+    const neu = kalibriere(rows, { settings: s, pool: poolModelCache, heute: todayKey() });
+    if (!wesentlichAnders(s.learned?.kalib, neu)) return;
+    kalibLaeuft = true;
+    saveSettings({ ...s, learned: { ...s.learned, kalib: neu } }).finally(() => { kalibLaeuft = false; });
+  } catch (e) {
+    console.warn('Abgleich mit dem Gefühl übersprungen:', e);
+  }
 }
 
 async function seedDemo(repo) {

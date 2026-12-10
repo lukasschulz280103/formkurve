@@ -6,6 +6,7 @@ import { Confidence, Progress } from './components.js';
 import { Icon } from './icons.js';
 import { num, ago } from './format.js';
 import { TARGETS, formatEffect } from '../analysis/insights.js';
+import { KalibCard } from './kalibView.js';
 
 const FILTERS = [
   { key: 'all', label: 'Alle', targets: null },
@@ -184,6 +185,7 @@ export function InsightsView() {
     <${SubTopbar} title="Einsichten" sub=${ins ? `Stand ${ago(ins.computedAt)}` : 'Analyse'} />
     <main class="view">
       <${DemoBanner} />
+      <${KalibCard} />
       ${state.insightsBusy && !ins ? html`<section class="card stack"><p>Analysiere deine Daten …</p><${Progress} ratio=${state.insightsProgress} /></section>` : null}
       ${ins ? html`
         <section class="card stack">

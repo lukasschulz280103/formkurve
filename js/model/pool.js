@@ -17,6 +17,7 @@
 //     bekommt eine neue, zufällige Nummer, die alte wird gelöscht.
 import { isNum, median } from '../core/stats.js';
 import { SPORTS } from './sports.js';
+import { kalibBeitrag } from './kalibrierung.js';
 
 export const POOL_VERSION = 1;
 
@@ -68,14 +69,18 @@ export function contribution(learned, { now = Date.now() } = {}) {
       return row;
     })
     .filter((row) => Object.keys(row).length >= 2);
-  if (!sports.length && nicht.length < 3) return null;
-  return {
+  // Abgleich mit dem Gefühl: nur die gelernten Werte, grob gerundet (model/kalibrierung.js)
+  const kalib = kalibBeitrag(learned?.kalib);
+  if (!sports.length && nicht.length < 3 && !kalib) return null;
+  const out = {
     v: POOL_VERSION,
     monat: monat(now),
     sports,
     nicht,
     nNicht: Math.min(learned?.sport?.nNicht || 0, N_CAP),
   };
+  if (kalib) out.kalib = kalib;
+  return out;
 }
 
 /** Was genau abgegeben würde – für die Anzeige vor dem Zustimmen. */
@@ -103,6 +108,16 @@ export function poolModel(contributions, { minSources = MIN_SOURCES } = {}) {
     }
     negativ = negativ.concat((c.nicht || []).slice(0, NEG_CAP));
   }
+  // Gelernte Kalibrierung: Median je Wert, erst ab minSources Beiträgen
+  const kalibRoh = (contributions || []).filter((c) => c && c.v === POOL_VERSION && c.kalib).map((c) => c.kalib);
+  let kalib = null;
+  if (kalibRoh.length >= minSources) {
+    kalib = { n: kalibRoh.length };
+    for (const k of ['spread', 'offset', 'k', 'sleepBase']) {
+      const vals = kalibRoh.map((x) => x[k]).filter(isNum);
+      if (vals.length >= minSources) kalib[k] = median(vals);
+    }
+  }
   const byId = {};
   let verworfen = 0;
   for (const [id, list] of roh) {
@@ -125,6 +140,7 @@ export function poolModel(contributions, { minSources = MIN_SOURCES } = {}) {
     // Gegenbeispiele nur als Gesamtbild, und nur wenn genug Leute mitgemacht haben
     nicht: beitraege >= minSources ? negativ.slice(0, 200) : [],
     verworfen,
+    kalib,
   };
 }
 
@@ -138,4 +154,4 @@ export function poolPrior(pool, sport, key) {
 }
 
 /** Taugt das heruntergeladene Modell etwas? */
-export const poolUsable = (pool) => Boolean(pool && pool.v === POOL_VERSION && Object.keys(pool.byId || {}).length);
+export const poolUsable = (pool) => Boolean(pool && pool.v === POOL_VERSION && (Object.keys(pool.byId || {}).length || pool.kalib));

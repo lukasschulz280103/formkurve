@@ -815,7 +815,7 @@ function ModelParams() {
   </details>`;
 }
 
-async function downloadFile(file) {
+export async function downloadFile(file) {
   try {
     if (navigator.canShare?.({ files: [file] })) {
       await navigator.share({ files: [file], title: file.name });
@@ -1196,7 +1196,7 @@ function Learning() {
     <dl class="kv">
       <dt>Sportarten</dt><dd class="small">${arten.length ? arten.map(([id, v]) => `${sportLabel(id)} (${v.n})`).join(', ') : 'noch nichts'}</dd>
       <dt>Als „kein Sport“ abgelehnt</dt><dd class="small">${neg ? `${neg} ${neg === 1 ? 'Muster' : 'Muster'} aus ${num(gelernt.nNicht || neg)} Ablehnungen – ähnliche Abschnitte fragt die App nicht mehr` : 'noch nichts'}</dd>
-      ${pool?.beitraege ? html`<dt>Durchschnittsmodell</dt><dd class="small">aus ${num(pool.beitraege)} anonymen Beiträgen, ${Object.keys(pool.byId || {}).length} Sportarten${pool.gebaut ? `, geholt ${ago(pool.gebaut)}` : ''}</dd>` : null}
+      ${pool?.beitraege ? html`<dt>Durchschnittsmodell</dt><dd class="small">aus ${num(pool.beitraege)} anonymen Beiträgen, ${Object.keys(pool.byId || {}).length} Sportarten${pool.kalib ? `, Startwerte für Recovery, Strain und Schlaf aus ${num(pool.kalib.n)} Abgleichen` : ''}${pool.gebaut ? `, geholt ${ago(pool.gebaut)}` : ''}</dd>` : null}
     </dl>
     ${neg ? html`<button type="button" class="btn small ghost" style="justify-self:start" onClick=${vergessen}>Abgelehnte Muster verwerfen</button>` : null}
 
@@ -1214,9 +1214,9 @@ function Learning() {
     </div>
     ${fragen ? html`<div class="confirm">
       <b>Das würde abgegeben</b>
-      <p class="small ink2">${info.sports} ${info.sports === 1 ? 'Sportart' : 'Sportarten'} mit gerundeten Mittelwerten (Puls auf 5 bpm, Dauer auf 5 min, Tageszeit auf halbe Stunden), ${info.nicht} Alltagsmuster, zusammen ${info.zahlen} Zahlen, dazu der Monat „${info.monat || '–'}“.</p>
+      <p class="small ink2">${info.sports} ${info.sports === 1 ? 'Sportart' : 'Sportarten'} mit gerundeten Mittelwerten (Puls auf 5 bpm, Dauer auf 5 min, Tageszeit auf halbe Stunden), ${info.nicht} Alltagsmuster, zusammen ${info.zahlen} Zahlen, dazu der Monat „${info.monat || '–'}“.${c?.kalib ? ` Dazu der Abgleich mit deinem Gefühl, grob gerundet: ${Object.entries(c.kalib).map(([k, v]) => `${{ spread: 'Recovery-Steilheit', offset: 'Recovery-Lage', k: 'Strain-Sättigung', sleepBase: 'Schlafbedarf' }[k]} ${String(v).replace('.', ',')}`).join(', ')}.` : ''}</p>
       <p class="small ink2">Nicht dabei: Name, E-Mail, Gerät, einzelne Tage, Zeitstempel, Messwerte, Logbuch, Ort. Jede Abgabe bekommt eine neue Zufallsnummer, die vorherige wird gelöscht – zwei Abgaben lassen sich nicht derselben Person zuordnen. Eine Sportart fließt erst ins Durchschnittsmodell ein, wenn ${MIN_SOURCES} verschiedene Beiträge sie enthalten. Private Arten (etwa Intimität) bleiben immer hier.</p>
-      ${c ? null : html`<p class="small ink2">Im Moment ist noch nichts abgabefähig: dafür braucht eine Sportart mindestens ${MIN_N} eigene Einträge.</p>`}
+      ${c ? null : html`<p class="small ink2">Im Moment ist noch nichts abgabefähig: dafür braucht eine Sportart mindestens ${MIN_N} eigene Einträge oder der Abgleich mit deinem Gefühl genug Tage.</p>`}
       <div class="row"><button class="btn small primary" disabled=${busy || !c} onClick=${teilen}>Einverstanden, abgeben</button><button class="btn small ghost" onClick=${() => setFragen(false)}>Abbrechen</button></div>
     </div>` : null}
     ${s.pool?.share && linked ? html`<div class="row wrap">

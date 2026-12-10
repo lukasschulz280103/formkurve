@@ -1,6 +1,11 @@
 // Was sich mit jeder Version geändert hat, neueste zuerst. Beim Release oben einen Eintrag ergänzen;
 // ein Test prüft, dass der erste Eintrag zur Versionsnummer passt.
 export const CHANGELOG = [
+  { v: '0.33.0', items: [
+    'Abgleich mit deinem Gefühl: Recovery, Strain und Schlafbedarf lernen aus deinen Checks, wie stark sie bei dir ausschlagen sollen, und passen sich automatisch an (Profil → Einsichten, abschaltbar).',
+    'Neue Abendfrage „Wie anstrengend war der Tag körperlich?“ für den Strain; „Wie aufgewacht?“ steht im Morgencheck jetzt weiter vorn – Nächte ohne Wecker zeigen deinen echten Schlafbedarf.',
+    'Anonyme Testdaten exportieren (je Tag gerundete Zahlen, kein Datum) und im Pool nur die gelernten Werte teilen; daraus entstehen bessere Startwerte für alle.',
+  ] },
   { v: '0.32.0', items: [
     'Karten direkt auf „Heute“ bearbeiten: lange drücken, dann am Griff verschieben, Größe antippen oder mit „–“ ausblenden – wie Widgets auf dem iPhone. Auch das Logbuch von heute lässt sich verschieben.',
     'Stress & Tagesverlauf: statt des grauen Schlafbalkens stehen die Schlafphasen (Wach, REM, Kern, Tief) unter der Kurve. Kurven in 10-Minuten-Abschnitten statt 5, „Last je Minute“ entfällt – Last nur noch auflaufend.',

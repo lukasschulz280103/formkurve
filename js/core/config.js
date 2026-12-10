@@ -43,7 +43,7 @@ export const DEFAULTS = {
         goodUntilH: 3, fadeToH: 8, lateWeight: 0.4,
         backfillWeight: 0.3, eveningLeadH: 4,
       },
-      spread: 1.5, sleepNeutral: 75, sleepScale: 12.5,
+      spread: 1.5, offset: 0, sleepNeutral: 75, sleepScale: 12.5,
       red: 34, green: 67,
     },
     sleep: {
@@ -65,6 +65,8 @@ export const DEFAULTS = {
       restFraction: 0.18, stepLoadPer1000: 3,
     },
     balance: { lo: 0.8, hi: 1.3, minDays: 14 },
+    // Abgleich mit dem Gefühl: gelernte Werte automatisch verwenden
+    kalib: { auto: true },
     // Frühwarnungen: Startwerte aus dem Konzept, alle einstellbar
     // Erkennung von Sport aus dem Puls
     detect: {
@@ -172,6 +174,9 @@ export const DEFAULTS = {
   learned: {
     sport: { v: 1, byId: {}, n: 0 },
     notSport: [],
+    // Abgleich mit dem Gefühl (model/kalibrierung.js): persönliche Steilheit der Recovery,
+    // Sättigung des Strain und Schlafbedarf. null = noch nichts gelernt.
+    kalib: null,
   },
 };
 
